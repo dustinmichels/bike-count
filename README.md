@@ -6,6 +6,10 @@ It's for my final project in a machine learning class.
 
 The goal is to conduct experiments and critically design the best system.
 
+## Data
+
+Original video files are here: https://drive.google.com/drive/folders/1YW-8rCr3flbPVk7ckhywmAxfii2zlpri?usp=sharing
+
 ## Approach
 
 Detector: [RF-DETR](https://github.com/roboflow/rf-detr) from Roboflow. This may become a commercial product, so every model and library must allow closed-source commercial use.
@@ -19,17 +23,21 @@ Pipeline: RF-DETR detections → tracker → counting line.
 
 ## Licensing rules
 
-| Allowed                                       | License    |
-| --------------------------------------------- | ---------- |
-| `rfdetr` package                              | Apache 2.0 |
+| Allowed | License |
+| --- | --- |
+| `rfdetr` package | Apache 2.0 |
 | RF-DETR detection: Nano, Small, Medium, Large | Apache 2.0 |
-| RF-DETR segmentation: all sizes               | Apache 2.0 |
-| `supervision`                                 | MIT        |
-| `trackers`                                    | Apache 2.0 |
+| RF-DETR segmentation: all sizes | Apache 2.0 |
+| `supervision` | MIT |
+| `trackers` | Apache 2.0 |
 
-| Not allowed                                         | Why                                                                         |
-| --------------------------------------------------- | --------------------------------------------------------------------------- |
-| RF-DETR Atto, Femto, Pico, XL, 2XL (`rfdetr[plus]`) | Platform Model License 1.0: usable only while paying for a Roboflow plan    |
-| Ultralytics YOLO (YOLOv8, YOLO11, YOLO26, …)        | AGPL-3.0: requires open-sourcing the product or buying a commercial license |
+| Not allowed | Why |
+| --- | --- |
+| RF-DETR Atto, Femto, Pico, XL, 2XL (`rfdetr[plus]`) | Platform Model License 1.0: usable only while paying for a Roboflow plan |
+| Ultralytics YOLO (YOLOv8, YOLO11, YOLO26, …) | AGPL-3.0: requires open-sourcing the product or buying a commercial license |
 
 Apache 2.0 requires keeping the license and copyright notices and marking any files you change. Source: [RF-DETR license page](https://roboflow.com/model-licenses/rf-detr). Not yet checked: the licenses of the COCO images behind the pretrained weights. Get legal review before selling.
+
+## References
+
+Sources live in the Zotero collection `bike-computer-vision`. `research/references.bib` is generated from it: run `scripts/sync_bib.sh` after changing the collection (Zotero must be running with its local API enabled).

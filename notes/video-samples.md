@@ -1,13 +1,13 @@
 # Video samples
 
-`make_samples.sh` cuts 30-second clips from the source videos for the train/test pipeline.
+`scripts/make_samples.sh` cuts 30-second clips from the source videos for the train/test pipeline.
 
 ## Source videos
 
 Two intersections, each filmed before and after (`video/`, gitignored):
 
 | File | Duration | Codec | FPS |
-|------|----------|-------|-----|
+| --- | --- | --- | --- |
 | `glen-broadway/before_glen-broadway.mp4` | 30:51 | HEVC | 30 |
 | `glen-broadway/after_glen-broadway.mp4` | 30:55 | h264 | 23.976 |
 | `glen-oliver/before_glen-oliver.mp4` | 30:52 | h264 | 29.83 |
@@ -18,8 +18,8 @@ All 1920×1080.
 ## Usage
 
 ```sh
-./make_samples.sh            # default: 6 train + 3 test clips per video
-./make_samples.sh 10 4       # custom: n_train n_test per video
+scripts/make_samples.sh            # default: 6 train + 3 test clips per video
+scripts/make_samples.sh 10 4       # custom: n_train n_test per video
 ```
 
 Output (gitignored):

@@ -4,4 +4,10 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = ["jupyterlab>=4.6.7", "pandas>=3.1.2"]
+dependencies = [
+  "jupyterlab>=4.6.7",
+  "pandas>=3.1.2",
+  "rfdetr>=1.13.0",
+  "supervision>=0.32.3",
+  "trackers>=2.7.0",
+]

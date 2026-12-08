@@ -3,8 +3,9 @@
 # Each video is split into N equal slots; one clip is taken at a random offset
 # inside each slot (spread over the whole video, never overlapping). Test slots
 # are interleaved evenly among train slots.
-# Usage: ./make_samples.sh [n_train_per_video] [n_test_per_video]
+# Usage: scripts/make_samples.sh [n_train_per_video] [n_test_per_video]
 set -euo pipefail
+cd "$(dirname "$0")/.." # paths below are relative to the repo root
 
 N_TRAIN=${1:-6}
 N_TEST=${2:-3}

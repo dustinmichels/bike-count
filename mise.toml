@@ -1,0 +1,7 @@
+[tools]
+oxfmt = "latest"
+ruff = "latest"
+
+[tasks.fmt]
+description = "Format code (ruff for Python, oxfmt for everything else)"
+run = ["ruff format", "oxfmt"]
