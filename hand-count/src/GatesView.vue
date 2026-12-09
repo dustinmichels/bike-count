@@ -124,7 +124,7 @@ fetchSources().then((s) => {
     <template v-if="current">
       <p class="help">
         Drag across a road to add a count line, then name its street. Drag an end to move it. Lines
-        save at once to <code>gates/{{ current.name }}.json</code> and apply to every clip from this
+        save at once to <code>data/gates/{{ current.name }}.json</code> and apply to every clip from this
         video.
       </p>
 

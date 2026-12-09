@@ -17,7 +17,7 @@ export interface Gate {
   line: [Point, Point];
 }
 
-// gates/<source name>.json: count lines in source-video pixels, shared by all of its clips.
+// data/gates/<source name>.json: count lines in source-video pixels, shared by all of its clips.
 export interface GateFile {
   source: string;
   size: Point;

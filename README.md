@@ -37,7 +37,7 @@ done = pd.read_sql(
 
 ### Count lines
 
-Click **Draw count lines** in the hand-count sidebar (or open http://localhost:5173/#gates). Pick one of the four source videos, drag across a road to add a line, and type the street name. Drag a line's ends to move it. Lines save at once to `gates/<video>.json` in source-video pixels:
+Click **Draw count lines** in the hand-count sidebar (or open http://localhost:5173/#gates). Pick one of the four source videos, drag across a road to add a line, and type the street name. Drag a line's ends to move it. Lines save at once to `data/gates/<video>.json` in source-video pixels:
 
 ```json
 {
@@ -76,19 +76,6 @@ Pipeline: RF-DETR detections → tracker → counting line.
 - COCO has no "cyclist" class. Either pair each `person` box with a `bicycle` box, or fine-tune a `cyclist` class so parked bikes and pedestrians walking bikes aren't counted as cyclists.
 - Start with the Medium or Large size. Video is processed offline, so speed matters less than accuracy. Raise the input resolution if distant bikes are missed.
 - Tracker: `ByteTrackTracker` from Roboflow's `trackers` package (Apache 2.0). `supervision` removed its built-in `sv.ByteTrack` in 0.31.0. Count with `sv.LineZone` from `supervision` (MIT).
-
-## Counting per road
-
-Roads are polygons per camera (`roads/<site>.json`, preview `roads/<site>.png`), shared by every clip from that source video.
-
-```sh
-uv run python -m bikecount.roads auto vid_samples/train/after_glen-broadway_0073s.mp4  # suggest roads from traffic in all train clips of this camera
-uv run python -m bikecount.roads edit vid_samples/train/after_glen-broadway_0073s.mp4  # refine: drag/add/delete vertices, rename, draw new roads
-uv run python -m bikecount.hand_count vid_samples/test/<clip>.mp4  # hand count: point at an object, press c / b / p
-uv run python -m bikecount.count vid_samples/test/<clip>.mp4       # AI count per road, compared to the hand count
-```
-
-Detections are cached in `cache/tracks/` (regenerable, git-ignored). An object counts for the road that holds most of its path, so overlapping polygons at the intersection are fine.
 
 ## Licensing rules
 

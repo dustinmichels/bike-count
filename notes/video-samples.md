@@ -4,16 +4,7 @@
 
 ## Source videos
 
-Two intersections, each filmed before and after (`video/`, gitignored):
-
-| File | Duration | Codec | FPS |
-| --- | --- | --- | --- |
-| `glen-broadway/before_glen-broadway.mp4` | 30:51 | HEVC | 30 |
-| `glen-broadway/after_glen-broadway.mp4` | 30:55 | h264 | 23.976 |
-| `glen-oliver/before_glen-oliver.mp4` | 30:52 | h264 | 29.83 |
-| `glen-oliver/after_glen-oliver.mp4` | 25:47 | h264 | 23.976 |
-
-All 1920×1080.
+Two intersections, each filmed before and after (`video/`, gitignored). Codecs, frame rates and durations: [video.md](video.md).
 
 ## Usage
 

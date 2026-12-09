@@ -38,9 +38,9 @@ export function countsApi(repoRoot: string): Plugin {
         return { split, file, source, start_s: Number(start_s) };
       });
 
-  // Count lines ("gates") are drawn once per source video in gates/<name>.json and shared by its clips.
+  // Count lines ("gates") are drawn once per source video in data/gates/<name>.json and shared by its clips.
   const gatePath = (source: string) =>
-    resolve(repoRoot, "gates", basename(source, ".mp4") + ".json");
+    resolve(repoRoot, "data/gates", basename(source, ".mp4") + ".json");
   const readGates = (source: string) =>
     existsSync(gatePath(source)) ? JSON.parse(readFileSync(gatePath(source), "utf8")) : null;
 
@@ -225,7 +225,7 @@ export function countsApi(repoRoot: string): Plugin {
       if (!sources().includes(source) || !Array.isArray(gates) || !gates.every(isGate))
         return json(res, { error: "bad gates" }, 400);
       const { width, height } = probe(source);
-      mkdirSync(resolve(repoRoot, "gates"), { recursive: true });
+      mkdirSync(resolve(repoRoot, "data/gates"), { recursive: true });
       const data = {
         source,
         size: [width, height],

@@ -3,7 +3,7 @@
 # Each video is split into N equal slots; one clip is taken at a random offset
 # inside each slot (spread over the whole video, never overlapping). Test slots
 # are interleaved evenly among train slots.
-# Count lines drawn in the hand-count app (gates/<video name>.json) are copied
+# Count lines drawn in the hand-count app (data/gates/<video name>.json) are copied
 # next to each clip as <clip>.json; same camera, same pixels, so they apply as-is.
 # Existing clips are not re-encoded, so re-running just refreshes the gates.
 # Usage: scripts/make_samples.sh [n_train_per_video] [n_test_per_video]
@@ -28,7 +28,7 @@ while read -r src; do
     continue
   fi
   name=$(basename "$src" .mp4)
-  gates=gates/$name.json
+  gates=data/gates/$name.json
   [[ -f $gates ]] || echo "no count lines for $src: draw them in hand-count (#gates)" >&2
   for ((i = 0; i < N; i++)); do
     start=$((i * slot + RANDOM % (slot - CLIP)))
