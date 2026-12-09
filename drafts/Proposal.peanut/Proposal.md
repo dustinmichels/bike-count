@@ -29,7 +29,7 @@ This project has two deliverables built on one shared pipeline:
 **Counting systems.** @tbl:related summarizes the closest prior work.
 
 | Work | Road users | Detector | Setting |
-| :--- | :--- | :--- | :--- |
+| :-- | :-- | :-- | :-- |
 | [@zaki2013] | Cyclists | Classical CV | Volume counts and speeds from video |
 | [@bui2020] | Vehicles | Deep detector + tracker | Multi-class, multi-movement CCTV counts |
 | [@mandal2020] | Vehicles | Several detector--tracker pairs | Comparison incl. weather, occlusion, low light |
@@ -55,7 +55,7 @@ The data are about two hours of fixed-camera 1080p video from two intersections,
 <!-- TODO: name the city and describe each redesign. -->
 
 | Intersection | Before | After |
-| :--- | ---: | ---: |
+| :-- | --: | --: |
 | Glen & Broadway | 30:51 | 30:55 |
 | Glen & Oliver | 30:52 | 25:47 |
 
@@ -70,7 +70,7 @@ Each video is split into nine equal blocks and one 30-second clip is drawn at ra
 The pipeline has five steps (@tbl:pipeline). Detection is the slow step, so its raw output is cached; every later step re-runs in seconds, which makes large parameter sweeps cheap.
 
 | Step | What it does | What the research varies |
-| :--- | :--- | :--- |
+| :-- | :-- | :-- |
 | Detect | Find cars, people and bicycles in each frame with pretrained RF-DETR | Model size, resolution, frames skipped, confidence threshold |
 | Track | Link detections across frames with ByteTrack | Track buffer length, matching thresholds |
 | Classify | Give each track one class; a person riding a bicycle becomes a cyclist | Geometric rule vs. a trained `cyclist` class |
@@ -127,3 +127,4 @@ The research is the graded part; if time runs short, the app is cut back to load
 - **Parked cars or lingering people counted.** Handled by movement rules and road regions.
 - **Overfitting a small tuning set.** One step at a time; a single use of the held-out test set.
 - **Licensing.** Only models and libraries that allow closed-source commercial use: RF-DETR Nano to Large, ByteTrack, supervision, Gradio. No Ultralytics YOLO.
+$$

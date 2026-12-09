@@ -36,7 +36,9 @@ const lines = computed(() => clip.gates?.gates.map((g, i) => g.name || `Line ${i
 const focus = shallowRef(0);
 const focused = computed(() => lines.value[focus.value] ?? null);
 const lineOf = (e: CountEvent) => (e.gate !== null && lines.value.includes(e.gate) ? e.gate : null);
-const hasOther = computed(() => lines.value.length > 0 && events.value.some((e) => lineOf(e) === null));
+const hasOther = computed(
+  () => lines.value.length > 0 && events.value.some((e) => lineOf(e) === null),
+);
 const shown = computed(() => events.value.filter((e) => lineOf(e) === focused.value));
 const canCount = computed(() => !lines.value.length || focused.value !== null);
 
@@ -87,7 +89,8 @@ function onKey(e: KeyboardEvent) {
   const v = video.value!;
   const key = e.key.toLowerCase();
   if (KEYS[key]) count(KEYS[key]);
-  else if (key >= "1" && key <= "9" && Number(key) <= lines.value.length) focus.value = Number(key) - 1;
+  else if (key >= "1" && key <= "9" && Number(key) <= lines.value.length)
+    focus.value = Number(key) - 1;
   else if (key === "z" || key === "backspace") undo();
   // A focused <video> already handles space/arrows natively; don't double-toggle.
   else if (target === v) return;
@@ -210,11 +213,12 @@ onUnmounted(() => {
         <template v-if="focused"> on {{ focused }}</template>
       </h3>
       <p v-if="!canCount" class="help">
-        Counts not tied to a current line. Jump to each to check it, delete it, or recount on a line.
+        Counts not tied to a current line. Jump to each to check it, delete it, or recount on a
+        line.
       </p>
       <p v-else-if="!shown.length" class="help">
-        Press a key when a road user crosses<template v-if="focused"> the line</template>. Each count
-        keeps its video time, so you can jump back and check it.
+        Press a key when a road user crosses<template v-if="focused"> the line</template>. Each
+        count keeps its video time, so you can jump back and check it.
       </p>
       <ul class="chips">
         <li v-for="e in shown" :key="e.id" class="chip">

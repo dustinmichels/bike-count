@@ -39,7 +39,8 @@ export function countsApi(repoRoot: string): Plugin {
       });
 
   // Count lines ("gates") are drawn once per source video in gates/<name>.json and shared by its clips.
-  const gatePath = (source: string) => resolve(repoRoot, "gates", basename(source, ".mp4") + ".json");
+  const gatePath = (source: string) =>
+    resolve(repoRoot, "gates", basename(source, ".mp4") + ".json");
   const readGates = (source: string) =>
     existsSync(gatePath(source)) ? JSON.parse(readFileSync(gatePath(source), "utf8")) : null;
 
@@ -55,8 +56,17 @@ export function countsApi(repoRoot: string): Plugin {
       const out = JSON.parse(
         execFileSync(
           "ffprobe",
-          ["-v", "error", "-select_streams", "v:0", "-of", "json",
-            "-show_entries", "stream=width,height:format=duration", resolve(repoRoot, source)],
+          [
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-of",
+            "json",
+            "-show_entries",
+            "stream=width,height:format=duration",
+            resolve(repoRoot, source),
+          ],
           { encoding: "utf8" },
         ),
       );
@@ -70,8 +80,14 @@ export function countsApi(repoRoot: string): Plugin {
   const isPoint = (p: unknown) =>
     Array.isArray(p) && p.length === 2 && p.every((v) => Number.isFinite(v));
   const isGate = (g: unknown): g is Gate =>
-    !!g && typeof g === "object" && "name" in g && typeof g.name === "string" &&
-    "line" in g && Array.isArray(g.line) && g.line.length === 2 && g.line.every(isPoint);
+    !!g &&
+    typeof g === "object" &&
+    "name" in g &&
+    typeof g.name === "string" &&
+    "line" in g &&
+    Array.isArray(g.line) &&
+    g.line.length === 2 &&
+    g.line.every(isPoint);
 
   const json = (res: ServerResponse, data: unknown, status = 200) => {
     res.statusCode = status;
@@ -130,12 +146,19 @@ export function countsApi(repoRoot: string): Plugin {
 
     if (req.method === "POST" && url.pathname === "/events") {
       const { file, cls, t, gate } = await readBody(req);
-      if (!isClip(file) || !CLASSES.includes(cls) || !Number.isFinite(t) || !(gate === null || typeof gate === "string"))
+      if (
+        !isClip(file) ||
+        !CLASSES.includes(cls) ||
+        !Number.isFinite(t) ||
+        !(gate === null || typeof gate === "string")
+      )
         return json(res, { error: "bad event" }, 400);
       return json(
         res,
         db
-          .query("INSERT INTO events (file, cls, t, gate) VALUES (?, ?, ?, ?) RETURNING id, cls, t, gate")
+          .query(
+            "INSERT INTO events (file, cls, t, gate) VALUES (?, ?, ?, ?) RETURNING id, cls, t, gate",
+          )
           .get(file, cls, t, gate),
       );
     }
@@ -177,8 +200,21 @@ export function countsApi(repoRoot: string): Plugin {
       const out = resolve(repoRoot, "cache/frames", `${basename(source, ".mp4")}_${t}.jpg`);
       if (!existsSync(out)) {
         mkdirSync(resolve(repoRoot, "cache/frames"), { recursive: true });
-        execFileSync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-ss", String(t),
-          "-i", resolve(repoRoot, source), "-frames:v", "1", "-q:v", "3", out]);
+        execFileSync("ffmpeg", [
+          "-nostdin",
+          "-v",
+          "error",
+          "-y",
+          "-ss",
+          String(t),
+          "-i",
+          resolve(repoRoot, source),
+          "-frames:v",
+          "1",
+          "-q:v",
+          "3",
+          out,
+        ]);
       }
       res.setHeader("Content-Type", "image/jpeg");
       return res.end(readFileSync(out));
@@ -193,7 +229,10 @@ export function countsApi(repoRoot: string): Plugin {
       const data = {
         source,
         size: [width, height],
-        gates: gates.map((g) => ({ name: g.name.trim(), line: g.line.map((p) => p.map(Math.round)) })),
+        gates: gates.map((g) => ({
+          name: g.name.trim(),
+          line: g.line.map((p) => p.map(Math.round)),
+        })),
       };
       writeFileSync(gatePath(source), JSON.stringify(data, null, 2) + "\n");
       return json(res, data);

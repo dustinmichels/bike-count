@@ -25,9 +25,14 @@ cd hand-count && bun install && bun run dev   # http://localhost:5173
 
 ```python
 import sqlite3, pandas as pd
+
 con = sqlite3.connect("data/hand_counts.sqlite")
-counts = pd.read_sql("SELECT file, gate, cls, COUNT(*) AS n FROM events GROUP BY 1, 2, 3", con)
-done = pd.read_sql("SELECT file FROM clips WHERE done = 1", con)  # 0 counts on a done clip means none seen
+counts = pd.read_sql(
+    "SELECT file, gate, cls, COUNT(*) AS n FROM events GROUP BY 1, 2, 3", con
+)
+done = pd.read_sql(
+    "SELECT file FROM clips WHERE done = 1", con
+)  # 0 counts on a done clip means none seen
 ```
 
 ### Count lines
@@ -35,8 +40,28 @@ done = pd.read_sql("SELECT file FROM clips WHERE done = 1", con)  # 0 counts on 
 Click **Draw count lines** in the hand-count sidebar (or open http://localhost:5173/#gates). Pick one of the four source videos, drag across a road to add a line, and type the street name. Drag a line's ends to move it. Lines save at once to `gates/<video>.json` in source-video pixels:
 
 ```json
-{ "source": "video/glen-broadway/after_glen-broadway.mp4", "size": [1920, 1080],
-  "gates": [{ "name": "Broadway", "line": [[412, 630], [980, 655]] }] }
+{
+  "source": "video/glen-broadway/after_glen-broadway.mp4",
+  "size": [
+    1920,
+    1080
+  ],
+  "gates": [
+    {
+      "name": "Broadway",
+      "line": [
+        [
+          412,
+          630
+        ],
+        [
+          980,
+          655
+        ]
+      ]
+    }
+  ]
+}
 ```
 
 Clips are cut from the same camera at the same resolution, so the lines apply unchanged. The hand-count view draws them over each clip, and `scripts/make_samples.sh` copies them next to every clip as `vid_samples/<split>/<clip>.json` (re-running it only refreshes these; existing clips are not re-encoded). In `supervision`, one line is `sv.LineZone(start=sv.Point(*line[0]), end=sv.Point(*line[1]))`; in/out follows the order of the two points.

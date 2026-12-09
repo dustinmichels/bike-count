@@ -57,7 +57,7 @@ Detection is the slow step, so its results are saved. Every later step can be re
 
 | Week | Research | App |
 | --- | --- | --- |
-| 1 | Build the pipeline; start hand counts | |
+| 1 | Build the pipeline; start hand counts |  |
 | 2 | Finish hand counts; baseline | Upload → Run → counts |
 | 3 | Detector and tracker experiments | Drawing roads, CSV |
 | 4 | Cyclist and movement experiments; roads | Annotated video |

@@ -9,7 +9,9 @@ from bikecount.roads import Editor, direction_groups, road_of
 def test_direction_groups_wraps_and_ignores_travel_direction():
     labels = direction_groups(np.array([0, 1, 178, -179, 33, 213]))
     assert len(set(labels[:4])) == 1  # 0, 1, 178, -179 are all "horizontal"
-    assert labels[4] == labels[5] != labels[0]  # 33 and 213 are the same road, opposite ways
+    assert (
+        labels[4] == labels[5] != labels[0]
+    )  # 33 and 213 are the same road, opposite ways
     assert direction_groups(np.array([45.0])).tolist() == [0]
 
 
@@ -25,7 +27,9 @@ def test_road_of_picks_road_holding_most_points():
 def test_editor_insert_drag_delete_and_new_road(tmp_path):
     roads = [{"name": "r", "points": [[0, 0], [100, 0], [100, 100], [0, 100]]}]
     ed = Editor(tmp_path / "x_0001s.mp4", roads, np.zeros((200, 200, 3), np.uint8))
-    ed.on_mouse(cv2.EVENT_LBUTTONDOWN, 50, 1, 0)  # on top edge -> insert vertex and drag it
+    ed.on_mouse(
+        cv2.EVENT_LBUTTONDOWN, 50, 1, 0
+    )  # on top edge -> insert vertex and drag it
     ed.on_mouse(cv2.EVENT_MOUSEMOVE, 50, -20, 0)
     ed.on_mouse(cv2.EVENT_LBUTTONUP, 50, -20, 0)
     assert roads[0]["points"][1] == [50, -20]

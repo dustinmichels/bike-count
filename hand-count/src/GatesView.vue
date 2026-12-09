@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef } from "vue";
 import GateLines from "./GateLines.vue";
-import { fetchSources, fmtTime, gateColor, saveGates, type Gate, type Point, type Source } from "./api";
+import {
+  fetchSources,
+  fmtTime,
+  gateColor,
+  saveGates,
+  type Gate,
+  type Point,
+  type Source,
+} from "./api";
 
 const sources = ref<Source[]>([]);
 const currentId = shallowRef("");
@@ -43,9 +51,14 @@ async function save() {
 }
 
 function toPixel(e: PointerEvent): Point {
-  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.value!.getScreenCTM()!.inverse());
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+    svg.value!.getScreenCTM()!.inverse(),
+  );
   const { width, height } = current.value!;
-  return [Math.round(Math.min(Math.max(p.x, 0), width)), Math.round(Math.min(Math.max(p.y, 0), height))];
+  return [
+    Math.round(Math.min(Math.max(p.x, 0), width)),
+    Math.round(Math.min(Math.max(p.y, 0), height)),
+  ];
 }
 
 function start(e: PointerEvent, i?: number, end?: 0 | 1) {
