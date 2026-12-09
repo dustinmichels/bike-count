@@ -52,11 +52,13 @@ With Claude Opus 5.5, I created a web tool (bun/vue/typescript) that lets a user
 
 ![My custom UI for counting cyclists, pedestrians, and cars as they cross gate lines](images/Screenshot-2026-12-09-at-1-04-56-PM.png){#fig:custom-ui-for-counting width=70%}
 
-## Next: Building the computer vision system
+## Next: Training the computer vision system
 
 Once those counts are in place, I can get to work on building the computer vision system and do experiments on what system will best match my manual counts.
 
 I will use RF-DETR is the base detection model architecture. Its default weights come from training it on COCO, so out of the box it detects COCO's 80 everyday object classes. The ones relevant here are person, bicycle, car, motorcycle, bus and truck. There is no cyclist class, so I will either need to fine-tune this class or detect a person+bicycle bounding box moving together. Additionally, we must ensure cyclists don’t get double-counted as pedestrians.
+
+To track objects between frames I will use Roboflow's trackers package in conjunction with RF-DETR. I imagine part of the experimentation will be finding the right sensitivity to track objects in a resilient yet sensitive way: resilient enough to avoid double-counting them if they vanish behind another object for a few frames, but sensitive enough to tell two different people appearing near each other apart.
 
 # Questions and concerns
 
@@ -68,8 +70,13 @@ The Coco dataset also has “motorcycle,” which may be good to include. They a
 
 Additionally, micro mobility vehicles like e-bikes, e-scooters, and electric skateboards are increasingly popular and are not in the training data. I’m not sure if these should be in a separate class.
 
-## How to use train vs. test
+## How to use train vs. test?
 
 I am imagining I will generate code then see how well the model matches my hand counts. When should I use train samples and when should I use test?
+
+## Links
+
+- My GitHub repo: https://github.com/dustinmichels/bike-count
+- Source video: https://drive.google.com/drive/folders/1YW-8rCr3flbPVk7ckhywmAxfii2zlpri
 
 [^1]: https://github.com/dustinmichels/bike-count/blob/main/scripts/make_samples.sh
