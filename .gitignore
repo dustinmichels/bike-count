@@ -50,3 +50,6 @@ cache/
 # hand-count app
 node_modules/
 data/*.sqlite-*
+
+# Peanut Writer autosave backups
+drafts/Proposal.peanut/backups/
