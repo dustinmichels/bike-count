@@ -1,0 +1,57 @@
+/* Road palette: concrete page, asphalt sidebar, lane-paint yellow for "you are here", sign green for done. */
+:root {
+  --concrete: #e6e8e6;
+  --paper: #f7f8f7;
+  --asphalt: #262b2e;
+  --asphalt-2: #343a3e;
+  --ink: #1d2326;
+  --muted: #677177;
+  --line: #c9cecc;
+  --paint: #f2c11b;
+  --sign: #11714a;
+  --stop: #c2352b;
+
+  color: var(--ink);
+  background: var(--concrete);
+  font-family: "Overpass", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+body {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--paint);
+  outline-offset: 2px;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 0.35em;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--muted);
+  font:
+    600 12px / 1.5 "Overpass",
+    system-ui,
+    sans-serif;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
