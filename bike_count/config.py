@@ -1,4 +1,4 @@
-"""Paths, sample clips, road polygons and pipeline settings."""
+"""Paths, sample clips, count lines and pipeline settings."""
 
 import json
 import random
@@ -18,9 +18,8 @@ VEHICLES = {3: "car", 4: "motorcycle", 6: "bus", 8: "truck"}
 CLASSES = ["cyclist", "pedestrian", "car", "motorcycle", "bus", "truck"]
 # Default 576 misses distant cyclists (~60 px tall); 1152 finds them at ~4x the run time.
 RESOLUTION = 1152
-MIN_FRAMES = 5  # ~0.17 s at 30 fps: ignores one-frame flickers across a polygon edge
 MIN_MOVE = (
-    30  # source px; distant cars crossing a small far polygon still move this much
+    30  # source px; with no lines drawn, a track counts once it has moved this far
 )
 
 
@@ -30,12 +29,12 @@ def gate_file(video: Path) -> Path | None:
     return p if p.exists() else None
 
 
-def load_roads(gates: Path | None) -> list[tuple[str, list]]:
-    """(name, polygon) per road drawn in the hand-count app; [] if none."""
+def load_lines(gates: Path | None) -> list[tuple[str, list]]:
+    """(name, [start, end]) per count line drawn in the hand-count app; [] if none."""
     if not gates:
         return []
     return [
-        (g["name"] or f"Road {i + 1}", g["polygon"])
+        (g["name"] or f"Line {i + 1}", g["line"])
         for i, g in enumerate(json.loads(gates.read_text())["gates"])
     ]
 

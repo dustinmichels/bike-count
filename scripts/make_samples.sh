@@ -10,8 +10,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.." # paths below are relative to the repo root
 
-N_TRAIN=${1:-6}
-N_TEST=${2:-3}
+N_TRAIN=${1:-4}
+N_TEST=${2:-2}
 CLIP=30
 OUT=vid_samples
 RANDOM=42 # fixed seed; actual start times are recorded in the manifest

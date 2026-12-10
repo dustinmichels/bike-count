@@ -17,7 +17,7 @@ import {
 } from "./api";
 
 const { clip } = defineProps<{ clip: Clip }>();
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: []; step: [dir: 1 | -1] }>();
 
 // B is taken by cyclist, so bus is U.
 const KEYS: Record<string, Cls> = {
@@ -26,15 +26,13 @@ const KEYS: Record<string, Cls> = {
   c: "car",
   m: "motorcycle",
   u: "bus",
-  t: "truck",
 };
 const META: Record<Cls, { icon: string; label: string; key: string }> = {
   cyclist: { icon: "🚲", label: "Cyclist", key: "B" },
   pedestrian: { icon: "🚶", label: "Pedestrian", key: "P" },
-  car: { icon: "🚗", label: "Car", key: "C" },
+  car: { icon: "🚗", label: "Car/Truck", key: "C" },
   motorcycle: { icon: "🏍️", label: "Motorcycle", key: "M" },
   bus: { icon: "🚌", label: "Bus", key: "U" },
-  truck: { icon: "🚚", label: "Truck", key: "T" },
 };
 
 const video = useTemplateRef("video");
@@ -45,7 +43,7 @@ const title = computed(() => describe(clip));
 
 // Count one line at a time. Events whose line no longer exists (renamed, deleted, or counted before
 // lines were drawn) go under "Other" so they can be reviewed or deleted.
-const lines = computed(() => clip.gates?.gates.map((g, i) => g.name || `Road ${i + 1}`) ?? []);
+const lines = computed(() => clip.gates?.gates.map((g, i) => g.name || `Line ${i + 1}`) ?? []);
 const lineDone = (name: string) => clip.linesDone.includes(name);
 const focus = shallowRef(
   Math.max(
@@ -96,6 +94,36 @@ const undo = () => {
   const last = shown.value.reduce<CountEvent | null>((m, e) => (!m || e.id > m.id ? e : m), null);
   if (last) remove(last.id);
 };
+
+// Restart deletes every count on this line, unmarks it done, and rewinds the video.
+function restart() {
+  const where = focused.value ?? "Other";
+  if (!shown.value.length || !confirm(`Delete all ${shown.value.length} counts on ${where}?`))
+    return;
+  const line = focused.value;
+  save(async () => {
+    for (const { id } of shown.value) {
+      await deleteEvent(id);
+      events.value = events.value.filter((e) => e.id !== id); // keep state right if one fails
+    }
+    if (line && lineDone(line)) await setLineDone(clip.file, line, false);
+    video.value!.currentTime = 0;
+  });
+}
+
+// Marking done moves on: to the next line not yet done (video rewound), else to the next clip.
+function markDone() {
+  const line = focused.value;
+  const done = line ? !lineDone(line) : !clip.done;
+  save(async () => {
+    await (line ? setLineDone(clip.file, line, done) : setDone(clip.file, done));
+    if (!done) return;
+    const todo = lines.value.flatMap((n, i) => (i !== focus.value && !lineDone(n) ? [i] : []));
+    if (!todo.length) return emit("step", 1);
+    focus.value = todo.find((i) => i > focus.value) ?? todo[0];
+    video.value!.currentTime = 0;
+  });
+}
 
 // Clicking a count opens a modal: its slider scrubs the video, and the new time is saved on release.
 const dialog = useTemplateRef("dialog");
@@ -153,6 +181,8 @@ function onKey(e: KeyboardEvent) {
   else if (key >= "1" && key <= "9" && Number(key) <= lines.value.length)
     focus.value = Number(key) - 1;
   else if (key === "z" || key === "backspace") undo();
+  else if (key === "j") emit("step", 1);
+  else if (key === "k") emit("step", -1);
   // A focused <video> already handles space/arrows natively; don't double-toggle.
   else if (target === v) return;
   else if (key === " ") v.paused ? v.play() : v.pause();
@@ -187,22 +217,17 @@ onUnmounted(() => {
           <kbd>Space</kbd> play or pause, <kbd>←</kbd><kbd>→</kbd> skip 2 s<template
             v-if="lines.length > 1"
             >, <kbd>1</kbd>–<kbd>{{ Math.min(lines.length, 9) }}</kbd> switch line</template
-          >
+          >, <kbd>J</kbd><kbd>K</kbd> next or previous clip
         </p>
       </div>
-      <button
-        v-if="!lines.length"
-        class="done-toggle"
-        :aria-pressed="clip.done"
-        @click="save(() => setDone(clip.file, !clip.done))"
-      >
+      <button v-if="!lines.length" class="done-toggle" :aria-pressed="clip.done" @click="markDone">
         {{ clip.done ? "✓ Counted" : "Mark as counted" }}
       </button>
       <button
         v-else-if="focused"
         class="done-toggle"
         :aria-pressed="lineDone(focused)"
-        @click="save(() => setLineDone(clip.file, focused!, !lineDone(focused!)))"
+        @click="markDone"
       >
         {{ lineDone(focused) ? `✓ ${focused} done` : `Done with ${focused}` }}
       </button>
@@ -237,6 +262,7 @@ onUnmounted(() => {
       </div>
       <div class="toolbar">
         <button class="tool" @click="undo">Undo <kbd>Z</kbd></button>
+        <button class="tool" :disabled="!shown.length" @click="restart">Restart</button>
         <div class="speed" role="group" aria-label="Playback speed">
           <button
             v-for="r in [0.5, 1, 1.5, 2]"
@@ -262,6 +288,9 @@ onUnmounted(() => {
         <GateLines :gates="clip.gates.gates" :focus="focus" />
       </svg>
     </div>
+    <p v-if="focused" class="counting-on" :style="{ borderLeftColor: gateColor(focus) }">
+      Counting on <strong>{{ focused }}</strong>
+    </p>
 
     <div class="counters">
       <button
@@ -427,6 +456,22 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
+/* Faded so the line and its label don't hide the road users being counted. */
+.overlay :deep(line) {
+  opacity: 0.6;
+}
+
+.overlay :deep(text) {
+  opacity: 0.35;
+}
+
+.counting-on {
+  margin: 12px 0 0;
+  padding-left: 10px;
+  border-left: 6px solid;
+  font-size: 22px;
+}
+
 .video {
   display: block;
   width: 100%;
@@ -437,7 +482,7 @@ onUnmounted(() => {
 
 .counters {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 8px;
   margin-top: 16px;
 }

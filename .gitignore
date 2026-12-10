@@ -51,4 +51,7 @@ node_modules/
 data/*.sqlite-*
 
 # Peanut Writer autosave backups
-drafts/Proposal.peanut/backups/
+drafts/**.peanut/backups/
+
+# annotated clips from `mise run record`
+recordings/

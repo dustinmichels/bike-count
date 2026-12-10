@@ -15,7 +15,7 @@ import { basename, resolve } from "node:path";
 import { pipeline } from "node:stream";
 import type { Plugin } from "vite";
 
-export const CLASSES = ["cyclist", "pedestrian", "car", "motorcycle", "bus", "truck"] as const;
+export const CLASSES = ["cyclist", "pedestrian", "car", "motorcycle", "bus"] as const;
 
 export function countsApi(repoRoot: string): Plugin {
   mkdirSync(resolve(repoRoot, "data"), { recursive: true });
@@ -35,6 +35,8 @@ export function countsApi(repoRoot: string): Plugin {
   // Which count line an event belongs to (gate name); NULL for counts made before lines existed.
   if (!db.query("SELECT 1 FROM pragma_table_info('events') WHERE name = 'gate'").get())
     db.run("ALTER TABLE events ADD COLUMN gate TEXT");
+  // Trucks are counted as cars (one "Car/Truck" class).
+  db.run("UPDATE events SET cls = 'car' WHERE cls = 'truck'");
 
   // Re-read every request so re-running make_samples.sh needs no restart.
   const manifest = () =>
@@ -47,14 +49,14 @@ export function countsApi(repoRoot: string): Plugin {
         return { split, file, source, start_s: Number(start_s) };
       });
 
-  // Road polygons ("gates") are drawn once per source video in data/gates/<name>.json and shared by its clips.
+  // Count lines ("gates") are drawn once per source video in data/gates/<name>.json and shared by its clips.
   const gatePath = (source: string) =>
     resolve(repoRoot, "data/gates", basename(source, ".mp4") + ".json");
   const readGates = (source: string) =>
     existsSync(gatePath(source)) ? JSON.parse(readFileSync(gatePath(source), "utf8")) : null;
-  // Same naming as the app: unnamed roads are "Road N". Events and done marks store this name.
+  // Same naming as the app: unnamed lines are "Line N". Events and done marks store this name.
   const lineNames = (source: string): string[] =>
-    readGates(source)?.gates.map((g: { name: string }, i: number) => g.name || `Road ${i + 1}`) ??
+    readGates(source)?.gates.map((g: { name: string }, i: number) => g.name || `Line ${i + 1}`) ??
     [];
 
   // Clips with count lines are done line by line; clips without lines use clips.done.
@@ -106,7 +108,7 @@ export function countsApi(repoRoot: string): Plugin {
     return probed.get(source)!;
   }
 
-  type Gate = { name: string; polygon: [number, number][] };
+  type Gate = { name: string; line: [number, number][]; ends?: unknown };
   const isPoint = (p: unknown) =>
     Array.isArray(p) && p.length === 2 && p.every((v) => Number.isFinite(v));
   const isGate = (g: unknown): g is Gate =>
@@ -114,10 +116,26 @@ export function countsApi(repoRoot: string): Plugin {
     typeof g === "object" &&
     "name" in g &&
     typeof g.name === "string" &&
-    "polygon" in g &&
-    Array.isArray(g.polygon) &&
-    g.polygon.length >= 3 &&
-    g.polygon.every(isPoint);
+    "line" in g &&
+    Array.isArray(g.line) &&
+    g.line.length === 2 &&
+    g.line.every(isPoint);
+  // Compass points of a line's two ends, e.g. ["W", "E"]; each end is opposite the other.
+  const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  const isEnds = (e: unknown) =>
+    Array.isArray(e) &&
+    e.length === 2 &&
+    COMPASS.includes(e[0]) &&
+    (COMPASS.indexOf(e[0]) + 4) % 8 === COMPASS.indexOf(e[1]);
+  const isPlace = (p: unknown) =>
+    !!p &&
+    typeof p === "object" &&
+    "lat" in p &&
+    "lon" in p &&
+    typeof p.lat === "number" &&
+    typeof p.lon === "number" &&
+    Math.abs(p.lat) <= 90 &&
+    Math.abs(p.lon) <= 180;
 
   const json = (res: ServerResponse, data: unknown, status = 200) => {
     res.statusCode = status;
@@ -244,6 +262,7 @@ export function countsApi(repoRoot: string): Plugin {
           name: basename(source, ".mp4"),
           ...probe(source),
           gates: readGates(source)?.gates ?? [],
+          place: readGates(source)?.place ?? null,
         })),
       );
     }
@@ -305,18 +324,27 @@ export function countsApi(repoRoot: string): Plugin {
       return void pipeline(createReadStream(path, { start, end }), res, () => {});
     }
 
+    // Also stores each line's compass ends and the map location (from the place page); a save that
+    // omits the location keeps the one already on file.
     if (req.method === "PUT" && url.pathname === "/gates") {
-      const { source, gates } = await readBody(req);
-      if (!sources().includes(source) || !Array.isArray(gates) || !gates.every(isGate))
+      const { source, gates, place } = await readBody(req);
+      if (
+        !sources().includes(source) ||
+        !Array.isArray(gates) ||
+        !gates.every(isGate) ||
+        !(place === undefined || place === null || isPlace(place))
+      )
         return json(res, { error: "bad gates" }, 400);
       const { width, height } = probe(source);
       mkdirSync(resolve(repoRoot, "data/gates"), { recursive: true });
       const data = {
         source,
         size: [width, height],
+        place: place === undefined ? (readGates(source)?.place ?? null) : place,
         gates: gates.map((g) => ({
           name: g.name.trim(),
-          polygon: g.polygon.map((p) => p.map(Math.round)),
+          line: g.line.map((p) => p.map(Math.round)),
+          ...(isEnds(g.ends) && { ends: g.ends }),
         })),
       };
       writeFileSync(gatePath(source), JSON.stringify(data, null, 2) + "\n");

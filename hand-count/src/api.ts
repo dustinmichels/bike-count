@@ -1,4 +1,4 @@
-export const CLASSES = ["cyclist", "pedestrian", "car", "motorcycle", "bus", "truck"] as const;
+export const CLASSES = ["cyclist", "pedestrian", "car", "motorcycle", "bus"] as const;
 export type Cls = (typeof CLASSES)[number];
 
 export interface Clip {
@@ -13,15 +13,23 @@ export interface Clip {
 }
 
 export type Point = [number, number];
+export const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
+export type Compass = (typeof COMPASS)[number];
 export interface Gate {
   name: string;
-  polygon: Point[]; // a road's outline, at least 3 corners
+  line: [Point, Point];
+  ends?: [Compass, Compass]; // compass point of each end, opposite each other
+}
+export interface Place {
+  lat: number;
+  lon: number;
 }
 
-// data/gates/<source name>.json: road polygons in source-video pixels, shared by all of its clips.
+// data/gates/<source name>.json: count lines in source-video pixels, shared by all of its clips.
 export interface GateFile {
   source: string;
   size: Point;
+  place: Place | null;
   gates: Gate[];
 }
 
@@ -32,6 +40,7 @@ export interface Source {
   height: number;
   duration: number;
   gates: Gate[];
+  place: Place | null;
 }
 
 export interface CountEvent {
@@ -88,5 +97,13 @@ export function describe(clip: Clip) {
 
 export const fetchSources = () => call<Source[]>("/sources");
 
-export const saveGates = (source: string, gates: Gate[]) =>
-  call<GateFile>("/gates", { method: "PUT", body: JSON.stringify({ source, gates }) });
+// "after_glen-broadway" -> "After, Glen / Broadway"
+export function sourceLabel(s: Source) {
+  const cap = (w: string) => w[0].toUpperCase() + w.slice(1);
+  const [phase, place] = s.name.split("_");
+  return `${cap(phase)}, ${place.split("-").map(cap).join(" / ")}`;
+}
+
+// Leave `place` out to keep the saved location.
+export const saveGates = (source: string, gates: Gate[], place?: Place | null) =>
+  call<GateFile>("/gates", { method: "PUT", body: JSON.stringify({ source, gates, place }) });

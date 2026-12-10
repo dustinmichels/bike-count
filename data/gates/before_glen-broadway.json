@@ -1,0 +1,64 @@
+{
+  "source": "video/glen-broadway/before_glen-broadway.mp4",
+  "size": [
+    1920,
+    1080
+  ],
+  "place": {
+    "lat": 42.387726,
+    "lon": -71.084251
+  },
+  "gates": [
+    {
+      "name": "Broadway",
+      "line": [
+        [
+          139,
+          734
+        ],
+        [
+          1556,
+          559
+        ]
+      ],
+      "ends": [
+        "NW",
+        "SE"
+      ]
+    },
+    {
+      "name": "Glen",
+      "line": [
+        [
+          748,
+          707
+        ],
+        [
+          1853,
+          1056
+        ]
+      ],
+      "ends": [
+        "NW",
+        "SE"
+      ]
+    },
+    {
+      "name": "Michigan",
+      "line": [
+        [
+          757,
+          587
+        ],
+        [
+          847,
+          629
+        ]
+      ],
+      "ends": [
+        "NW",
+        "SE"
+      ]
+    }
+  ]
+}

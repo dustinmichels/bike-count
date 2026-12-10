@@ -15,7 +15,7 @@ PIVOT (
   JOIN done d ON d.file = m.file
   LEFT JOIN hc.events e ON e.file = d.file AND e.gate IS NOT DISTINCT FROM d.gate
 )
-ON cls IN ('cyclist', 'pedestrian', 'car', 'motorcycle', 'bus', 'truck')
+ON cls IN ('cyclist', 'pedestrian', 'car', 'motorcycle', 'bus')
 USING count(*)
 GROUP BY split, clip, gate
 ORDER BY split, clip, gate;

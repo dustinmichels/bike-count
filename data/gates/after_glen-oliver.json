@@ -1,0 +1,36 @@
+{
+  "source": "video/glen-oliver/after_glen-oliver.mp4",
+  "size": [
+    1920,
+    1080
+  ],
+  "place": null,
+  "gates": [
+    {
+      "name": "",
+      "line": [
+        [
+          1169,
+          0
+        ],
+        [
+          1825,
+          1077
+        ]
+      ]
+    },
+    {
+      "name": "",
+      "line": [
+        [
+          1920,
+          829
+        ],
+        [
+          0,
+          796
+        ]
+      ]
+    }
+  ]
+}

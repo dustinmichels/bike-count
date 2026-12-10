@@ -4,6 +4,7 @@ import { fetchClips, type Clip } from "./api";
 import ClipSidebar from "./ClipSidebar.vue";
 import ClipView from "./ClipView.vue";
 import GatesView from "./GatesView.vue";
+import PlaceView from "./PlaceView.vue";
 
 const clips = shallowRef<Clip[]>([]);
 const split = shallowRef("train");
@@ -22,6 +23,12 @@ async function loadClips() {
   pick();
 }
 
+// J/K in the clip view: move through the current split's list, stopping at either end.
+function step(dir: 1 | -1) {
+  const i = visible.value.findIndex((c) => c.file === selectedFile.value);
+  selectedFile.value = visible.value[i + dir]?.file ?? selectedFile.value;
+}
+
 watch(split, pick);
 loadClips();
 
@@ -33,10 +40,17 @@ watch(page, loadClips);
 
 <template>
   <GatesView v-if="page === '#gates'" />
+  <PlaceView v-else-if="page === '#place'" />
   <div v-else class="layout">
     <ClipSidebar v-model:split="split" v-model:selected="selectedFile" :clips="clips" />
     <main class="main">
-      <ClipView v-if="selected" :key="selected.file" :clip="selected" @changed="loadClips" />
+      <ClipView
+        v-if="selected"
+        :key="selected.file"
+        :clip="selected"
+        @changed="loadClips"
+        @step="step"
+      />
     </main>
   </div>
 </template>

@@ -15,3 +15,18 @@ run = "duckdb -no-agent -f scripts/counts.sql"
 description = "Run bike-count --show on a clip by path, name (any unique part), index or random; no argument lists clips"
 usage = 'arg "[clip]" help="clip name, e.g. after_glen-broadway_0073s, its index from `mise run show`, or random"'
 run = 'uv run bike-count --show ${usage_clip:-}'
+
+[tasks.show-nolines]
+description = "Like `show`, without drawing the hand-drawn count lines (counting still uses them)"
+usage = 'arg "[clip]" help="clip name, e.g. after_glen-broadway_0073s, its index from `mise run show`, or random"'
+run = 'uv run bike-count --show --no-lines ${usage_clip:-}'
+
+[tasks.show-tracks]
+description = "Like `show`, but black background with only the paths of moving cyclists, pedestrians and cars"
+usage = 'arg "[clip]" help="clip name, e.g. after_glen-broadway_0073s, its index from `mise run show`, or random"'
+run = 'uv run bike-count --show --tracks ${usage_clip:-}'
+
+[tasks.record]
+description = "Count a clip (name, index or random) and save the annotated video to recordings/ for fast playback"
+usage = 'arg "[clip]" help="clip name, e.g. after_glen-broadway_0073s, its index from `mise run show`, or random"'
+run = 'uv run bike-count --record ${usage_clip:-}'

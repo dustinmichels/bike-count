@@ -1,0 +1,64 @@
+{
+  "source": "video/glen-broadway/after_glen-broadway.mp4",
+  "size": [
+    1920,
+    1080
+  ],
+  "place": {
+    "lat": 42.38782,
+    "lon": -71.084134
+  },
+  "gates": [
+    {
+      "name": "Broadway",
+      "line": [
+        [
+          46,
+          638
+        ],
+        [
+          1662,
+          617
+        ]
+      ],
+      "ends": [
+        "NW",
+        "SE"
+      ]
+    },
+    {
+      "name": "Glen St",
+      "line": [
+        [
+          648,
+          645
+        ],
+        [
+          1076,
+          1080
+        ]
+      ],
+      "ends": [
+        "N",
+        "S"
+      ]
+    },
+    {
+      "name": "Michigan",
+      "line": [
+        [
+          778,
+          528
+        ],
+        [
+          824,
+          597
+        ]
+      ],
+      "ends": [
+        "N",
+        "S"
+      ]
+    }
+  ]
+}

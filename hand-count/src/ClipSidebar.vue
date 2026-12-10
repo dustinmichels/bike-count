@@ -21,7 +21,7 @@ const rows = computed(() =>
 <template>
   <aside class="sidebar">
     <h1 class="brand"><img class="logo" src="./favicon.svg" alt="" />Hand count</h1>
-    <a class="gates-link" href="#gates">Draw roads →</a>
+    <a class="gates-link" href="#gates">Draw count lines →</a>
 
     <div class="tabs" role="tablist">
       <button
@@ -75,7 +75,6 @@ const rows = computed(() =>
           <span>🚗 {{ c.counts.car }}</span>
           <span>🏍️ {{ c.counts.motorcycle }}</span>
           <span>🚌 {{ c.counts.bus }}</span>
-          <span>🚚 {{ c.counts.truck }}</span>
         </span>
       </button>
     </nav>

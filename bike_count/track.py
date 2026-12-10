@@ -1,4 +1,4 @@
-"""Detection (RF-DETR), tracking (ByteTrack) and per-road counting."""
+"""Detection (RF-DETR), tracking (ByteTrack) and per-line counting."""
 
 import subprocess
 import tempfile
@@ -15,11 +15,10 @@ from bike_count.config import (
     CLASSES,
     COCO_BICYCLE,
     COCO_PERSON,
-    MIN_FRAMES,
     MIN_MOVE,
     RESOLUTION,
     VEHICLES,
-    load_roads,
+    load_lines,
 )
 
 _model = None
@@ -49,18 +48,22 @@ def count(
     out_video: Path | None = None,
     progress=None,
     show=False,
+    draw_lines=True,
+    tracks_only=False,
 ):
-    """Return (counts per road x class, from->to counts x class, one row per counted track)
-    and optionally write an annotated video."""
+    """Return (counts per line x class, from->to counts x class, one row per counted track)
+    and optionally write an annotated video. `tracks_only` draws every moving track's
+    whole path, coloured by class, on black instead of the video."""
     global _model
     if _model is None:
         from rfdetr import RFDETRMedium
 
         _model = RFDETRMedium(resolution=RESOLUTION)
 
-    roads = load_roads(gates)
-    # track id -> road -> [frames inside, first point, last point, first time]
-    visits: dict[int, dict[str, list]] = defaultdict(dict)
+    lines = load_lines(gates)
+    crossed: dict[int, dict[str, float]] = defaultdict(
+        dict
+    )  # track id -> line -> first time
 
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
@@ -71,34 +74,58 @@ def count(
         int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
         int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
     )
-    # No roads drawn: count everything that moves anywhere in the frame.
-    roads = roads or [("frame", [[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]])]
-    # Bottom centre = where the object touches the road.
+    # Bottom centre = where the object touches the road. Either direction counts.
     zones = [
         (
             name,
-            sv.PolygonZone(
-                np.array(poly), triggering_anchors=[sv.Position.BOTTOM_CENTER]
+            sv.LineZone(
+                start=sv.Point(*a),
+                end=sv.Point(*b),
+                triggering_anchors=[sv.Position.BOTTOM_CENTER],
             ),
         )
-        for name, poly in roads
+        for name, (a, b) in lines
     ]
     # Distant riders score 0.35-0.6; the default 0.7 never starts their tracks.
     tracker = ByteTrackTracker(frame_rate=fps, track_activation_threshold=0.4)
+    panel_w = 360  # running-count panel to the right of the video
     writer = raw = None
     if out_video:
         raw = Path(tempfile.mkdtemp()) / "raw.mp4"
-        writer = cv2.VideoWriter(str(raw), cv2.VideoWriter.fourcc(*"mp4v"), fps, (w, h))
+        writer = cv2.VideoWriter(
+            str(raw), cv2.VideoWriter.fourcc(*"mp4v"), fps, (w + panel_w, h)
+        )
     boxes, labels = sv.BoxAnnotator(), sv.LabelAnnotator()
     trace = sv.TraceAnnotator(trace_length=int(fps * 2))
     zone_ann = [
-        sv.PolygonZoneAnnotator(zone, color=c, text_scale=0.6)
+        (zone, sv.LineZoneAnnotator(color=c, text_scale=0.6))
         for (_, zone), c in zip(zones, sv.ColorPalette.DEFAULT.colors * len(zones))
     ]
     names = {COCO_PERSON: "person", **VEHICLES}
 
     coco_cls: dict[int, int] = {}  # track id -> last COCO class
     riding = defaultdict(lambda: [0, 0])  # track id -> [frames on a bike, frames seen]
+    paths = np.zeros((h, w, 3), np.uint8)  # tracks_only canvas; trails accumulate
+    last: dict[int, tuple[int, int]] = {}  # track id -> last drawn point
+    # BGR per class for tracks_only; classes not listed draw grey.
+    colors = {
+        "cyclist": (0, 200, 255),
+        "pedestrian": (80, 255, 80),
+        "car": (255, 140, 60),
+    }
+    start: dict[int, np.ndarray] = {}  # track id -> first bottom-centre point
+
+    def label(tid):
+        c = coco_cls[tid]
+        if c != COCO_PERSON:
+            return VEHICLES[c]
+        on, seen = riding[tid]
+        return "cyclist" if on * 2 >= seen else "pedestrian"
+
+    def hits(tid):
+        """(time, line) for each line this track crossed, oldest first."""
+        return sorted((t, name) for name, t in crossed[tid].items())
+
     i = 0
     while True:
         ok, frame = cap.read()
@@ -129,24 +156,71 @@ def count(
                 riding[tid][1] += 1
 
         feet = det.get_anchors_coordinates(sv.Position.BOTTOM_CENTER)
+        moving = np.array(
+            [
+                np.hypot(*(p - start.setdefault(t, p))) >= MIN_MOVE
+                for t, p in zip(det.tracker_id, feet)
+            ],
+            bool,
+        )
+        now = round(i / fps, 2)
         for name, zone in zones:
-            inside = zone.trigger(det)
-            for tid, p in zip(det.tracker_id[inside], feet[inside]):
-                v = visits[tid].setdefault(name, [0, p, p, round(i / fps, 2)])
-                v[0] += 1
-                v[2] = p
+            cin, cout = zone.trigger(det)
+            for tid in det.tracker_id[cin | cout]:
+                crossed[tid].setdefault(name, now)
+        if (
+            not zones
+        ):  # no lines drawn: count everything that moves anywhere in the frame
+            for tid in det.tracker_id[moving]:
+                crossed[tid].setdefault("frame", now)
 
         if writer or show:
+            # Parked cars and people standing still: no box, label or trace.
+            det, on_bike = _sel(det, moving), on_bike[moving]
+            assert det.tracker_id is not None and det.class_id is not None
+            assert det.confidence is not None
             tags = [
                 f"#{t} {'cyclist' if r else names[c]} {p:.2f}"
                 for t, c, r, p in zip(
                     det.tracker_id, det.class_id, on_bike, det.confidence
                 )
             ]
-            img = trace.annotate(boxes.annotate(np.array(frame, np.uint8), det), det)
-            img = labels.annotate(img, det, labels=tags)
-            for ann in zone_ann:
-                img = ann.annotate(img)
+            if tracks_only:
+                for t, p in zip(det.tracker_id, feet[moving]):
+                    p = (int(p[0]), int(p[1]))  # cv2 rejects numpy ints
+                    a = last.get(t, (int(start[t][0]), int(start[t][1])))
+                    c = colors.get(label(t), (160, 160, 160))
+                    cv2.line(paths, a, p, c, 2, cv2.LINE_AA)
+                    last[t] = p
+                img = paths.copy()
+            else:
+                img = trace.annotate(
+                    boxes.annotate(np.array(frame, np.uint8), det), det
+                )
+                img = labels.annotate(img, det, labels=tags)
+            for zone, ann in zone_ann if draw_lines and not tracks_only else []:
+                img = ann.annotate(img, zone)
+            tally = defaultdict(int)
+            for t in crossed:
+                tally[label(t)] += 1
+            stats = [
+                ("time", f"{i / fps:.1f} s"),
+                ("", ""),
+                ("COUNTED", ""),
+                *((c, str(tally[c])) for c in CLASSES),
+                ("", ""),
+                ("moving now", str(len(det))),
+            ]
+            panel = np.zeros((h, panel_w, 3), np.uint8)
+            font, white = cv2.FONT_HERSHEY_SIMPLEX, (255, 255, 255)
+            for k, (name, val) in enumerate(stats):
+                y = 40 + 34 * k
+                col = colors.get(name, white) if tracks_only else white  # legend
+                cv2.putText(panel, name, (16, y), font, 0.8, col, 2, cv2.LINE_AA)
+                (tw, _), _ = cv2.getTextSize(val, font, 0.8, 2)
+                x = panel_w - 24 - tw  # right-align numbers
+                cv2.putText(panel, val, (x, y), font, 0.8, col, 2, cv2.LINE_AA)
+            img = np.hstack([img, panel])
             if writer:
                 writer.write(img)
             if show:
@@ -160,38 +234,26 @@ def count(
     if show:
         cv2.destroyAllWindows()
 
-    def label(tid):
-        c = coco_cls[tid]
-        if c != COCO_PERSON:
-            return VEHICLES[c]
-        on, seen = riding[tid]
-        return "cyclist" if on * 2 >= seen else "pedestrian"
-
     rows = []
-    for tid, seen in visits.items():
-        hit = sorted(
-            (t, name)
-            for name, (k, a, b, t) in seen.items()
-            if k >= MIN_FRAMES and np.hypot(*(b - a)) >= MIN_MOVE
+    for tid in crossed:
+        hit = hits(tid)
+        rows.append(
+            {
+                "track": int(tid),
+                "cls": label(tid),
+                "from": hit[0][1],
+                "to": hit[-1][1],
+                "lines": [n for _, n in hit],
+                "t": hit[0][0],
+            }
         )
-        if hit:
-            rows.append(
-                {
-                    "track": int(tid),
-                    "cls": label(tid),
-                    "from": hit[0][1],
-                    "to": hit[-1][1],
-                    "roads": [n for _, n in hit],
-                    "t": hit[0][0],
-                }
-            )
-    ev = pd.DataFrame(rows, columns=["track", "cls", "from", "to", "roads", "t"])
-    # A track that turns counts on both of its roads.
-    on_road = ev.explode("roads")
+    ev = pd.DataFrame(rows, columns=["track", "cls", "from", "to", "lines", "t"])
+    # A track that turns counts on both of its lines.
+    on_line = ev.explode("lines")
     summary = (
-        pd.crosstab(on_road.roads, on_road.cls)
-        .reindex([n for n, _ in roads], columns=CLASSES, fill_value=0)
-        .rename_axis("road")
+        pd.crosstab(on_line.lines, on_line.cls)
+        .reindex([n for n, _ in lines] or ["frame"], columns=CLASSES, fill_value=0)
+        .rename_axis("line")
         .astype(int)
         .reset_index()
     )
@@ -222,4 +284,4 @@ def count(
             ],
             check=True,
         )
-    return summary, turns, ev.assign(roads=ev.roads.str.join(" → "))
+    return summary, turns, ev.assign(lines=ev.lines.str.join(" → "))

@@ -30,9 +30,9 @@ cd hand-count && bun install && bun run dev   # http://localhost:5173
 duckdb -c "ATTACH 'data/hand_counts.sqlite' AS hc (TYPE sqlite, READ_ONLY); SELECT * FROM hc.events"
 ```
 
-### Roads
+### Count lines
 
-Click **Draw roads** in the hand-count sidebar (or open http://localhost:5173/#gates). Pick one of the four source videos, click the corners of one road's lanes, click the first corner to close it, and type the street name. Leave the middle of the intersection out and a small gap between roads. Drag a corner to move it. Roads save at once to `data/gates/<video>.json` in source-video pixels:
+Click **Draw count lines** in the hand-count sidebar (or open http://localhost:5173/#gates). Pick one of the four source videos, drag across a road to add a line, and type the street name. Drag a line's ends to move it. Lines save at once to `data/gates/<video>.json` in source-video pixels:
 
 ```json
 {
@@ -44,7 +44,7 @@ Click **Draw roads** in the hand-count sidebar (or open http://localhost:5173/#g
   "gates": [
     {
       "name": "Broadway",
-      "polygon": [
+      "line": [
         [
           412,
           630
@@ -52,14 +52,6 @@ Click **Draw roads** in the hand-count sidebar (or open http://localhost:5173/#g
         [
           980,
           655
-        ],
-        [
-          1010,
-          760
-        ],
-        [
-          380,
-          720
         ]
       ]
     }
@@ -67,18 +59,18 @@ Click **Draw roads** in the hand-count sidebar (or open http://localhost:5173/#g
 }
 ```
 
-Clips are cut from the same camera at the same resolution, so the roads apply unchanged. The hand-count view draws them over each clip, and `scripts/make_samples.sh` copies them next to every clip as `vid_samples/<split>/<clip>.json` (re-running it only refreshes these; existing clips are not re-encoded).
+Clips are cut from the same camera at the same resolution, so the lines apply unchanged. The hand-count view draws them over each clip, and `scripts/make_samples.sh` copies them next to every clip as `vid_samples/<split>/<clip>.json` (re-running it only refreshes these; existing clips are not re-encoded).
 
 ## Approach
 
 Detector: [RF-DETR](https://github.com/roboflow/rf-detr) from Roboflow. This may become a commercial product, so every model and library must allow closed-source commercial use.
 
-Pipeline: RF-DETR detections → tracker → road polygons.
+Pipeline: RF-DETR detections → tracker → counting lines.
 
 - The pretrained weights (trained on COCO) already detect `bicycle`, `person` and `car`, so the pipeline runs before any labelling.
 - COCO has no "cyclist" class. Either pair each `person` box with a `bicycle` box, or fine-tune a `cyclist` class so parked bikes and pedestrians walking bikes aren't counted as cyclists.
 - Start with the Medium or Large size. Video is processed offline, so speed matters less than accuracy. Raise the input resolution if distant bikes are missed.
-- Tracker: `ByteTrackTracker` from Roboflow's `trackers` package (Apache 2.0). `supervision` removed its built-in `sv.ByteTrack` in 0.31.0. Count with `sv.PolygonZone` from `supervision` (MIT): a track counts on a road once its bottom centre has been inside for a few frames and moved there, and its first and last roads give the turn (from → to).
+- Tracker: `ByteTrackTracker` from Roboflow's `trackers` package (Apache 2.0). `supervision` removed its built-in `sv.ByteTrack` in 0.31.0. Count with `sv.LineZone` from `supervision` (MIT): a track counts on a line once its bottom centre crosses it, and its first and last lines give the turn (from → to).
 
 ## Licensing rules
 
