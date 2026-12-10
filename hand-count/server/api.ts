@@ -1,12 +1,13 @@
 // Counts API, mounted into the Vite dev server. Needs the Bun runtime (`bun --bun vite`) for bun:sqlite.
 import { Database } from "bun:sqlite";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { basename, resolve } from "node:path";
+import { pipeline } from "node:stream";
 import type { Plugin } from "vite";
 
-export const CLASSES = ["cyclist", "pedestrian", "car"] as const;
+export const CLASSES = ["cyclist", "pedestrian", "car", "motorcycle", "bus", "truck"] as const;
 
 export function countsApi(repoRoot: string): Plugin {
   mkdirSync(resolve(repoRoot, "data"), { recursive: true });
@@ -38,11 +39,29 @@ export function countsApi(repoRoot: string): Plugin {
         return { split, file, source, start_s: Number(start_s) };
       });
 
-  // Count lines ("gates") are drawn once per source video in data/gates/<name>.json and shared by its clips.
+  // Road polygons ("gates") are drawn once per source video in data/gates/<name>.json and shared by its clips.
   const gatePath = (source: string) =>
     resolve(repoRoot, "data/gates", basename(source, ".mp4") + ".json");
   const readGates = (source: string) =>
     existsSync(gatePath(source)) ? JSON.parse(readFileSync(gatePath(source), "utf8")) : null;
+  // Same naming as the app: unnamed roads are "Road N". Events and done marks store this name.
+  const lineNames = (source: string): string[] =>
+    readGates(source)?.gates.map((g: { name: string }, i: number) => g.name || `Road ${i + 1}`) ?? [];
+
+  // Clips with count lines are done line by line; clips without lines use clips.done.
+  if (!db.query("SELECT 1 FROM sqlite_master WHERE name = 'lines_done'").get()) {
+    db.run(`CREATE TABLE lines_done (
+      file TEXT NOT NULL,
+      gate TEXT NOT NULL,
+      PRIMARY KEY (file, gate)
+    )`);
+    // Clips marked done before per-line marks existed: every line was counted.
+    const insert = db.query("INSERT INTO lines_done (file, gate) VALUES (?, ?)");
+    for (const { file } of db.query<{ file: string }, []>("SELECT file FROM clips WHERE done = 1").all()) {
+      const clip = manifest().find((c) => c.file === file);
+      for (const gate of clip ? lineNames(clip.source) : []) insert.run(file, gate);
+    }
+  }
 
   const sources = () =>
     readdirSync(resolve(repoRoot, "video"), { recursive: true, encoding: "utf8" })
@@ -76,7 +95,7 @@ export function countsApi(repoRoot: string): Plugin {
     return probed.get(source)!;
   }
 
-  type Gate = { name: string; line: [number, number][] };
+  type Gate = { name: string; polygon: [number, number][] };
   const isPoint = (p: unknown) =>
     Array.isArray(p) && p.length === 2 && p.every((v) => Number.isFinite(v));
   const isGate = (g: unknown): g is Gate =>
@@ -84,10 +103,10 @@ export function countsApi(repoRoot: string): Plugin {
     typeof g === "object" &&
     "name" in g &&
     typeof g.name === "string" &&
-    "line" in g &&
-    Array.isArray(g.line) &&
-    g.line.length === 2 &&
-    g.line.every(isPoint);
+    "polygon" in g &&
+    Array.isArray(g.polygon) &&
+    g.polygon.length >= 3 &&
+    g.polygon.every(isPoint);
 
   const json = (res: ServerResponse, data: unknown, status = 200) => {
     res.statusCode = status;
@@ -118,20 +137,28 @@ export function countsApi(repoRoot: string): Plugin {
           .all()
           .map((r) => r.file),
       );
+      const linesDone = db
+        .query<{ file: string; gate: string }, []>("SELECT file, gate FROM lines_done")
+        .all();
       return json(
         res,
-        manifest().map((c) => ({
-          ...c,
-          url: "/" + c.file.replace(/^vid_samples\//, ""),
-          done: done.has(c.file),
-          counts: Object.fromEntries(
-            CLASSES.map((cls) => [
-              cls,
-              counts.find((r) => r.file === c.file && r.cls === cls)?.n ?? 0,
-            ]),
-          ),
-          gates: readGates(c.source),
-        })),
+        manifest().map((c) => {
+          const names = lineNames(c.source);
+          const mine = linesDone.filter((r) => r.file === c.file).map((r) => r.gate);
+          return {
+            ...c,
+            url: "/" + c.file.replace(/^vid_samples\//, ""),
+            linesDone: mine,
+            done: names.length ? names.every((n) => mine.includes(n)) : done.has(c.file),
+            counts: Object.fromEntries(
+              CLASSES.map((cls) => [
+                cls,
+                counts.find((r) => r.file === c.file && r.cls === cls)?.n ?? 0,
+              ]),
+            ),
+            gates: readGates(c.source),
+          };
+        }),
       );
     }
 
@@ -163,9 +190,18 @@ export function countsApi(repoRoot: string): Plugin {
       );
     }
 
-    const del = url.pathname.match(/^\/events\/(\d+)$/);
-    if (req.method === "DELETE" && del) {
-      db.run("DELETE FROM events WHERE id = ?", [Number(del[1])]);
+    const one = url.pathname.match(/^\/events\/(\d+)$/);
+    if (req.method === "PATCH" && one) {
+      const { t } = await readBody(req);
+      if (!Number.isFinite(t) || t < 0) return json(res, { error: "bad time" }, 400);
+      const row = db
+        .query("UPDATE events SET t = ? WHERE id = ? RETURNING id, cls, t, gate")
+        .get(t, Number(one[1]));
+      return row ? json(res, row) : json(res, { error: "not found" }, 404);
+    }
+
+    if (req.method === "DELETE" && one) {
+      db.run("DELETE FROM events WHERE id = ?", [Number(one[1])]);
       return json(res, { ok: true });
     }
 
@@ -176,6 +212,16 @@ export function countsApi(repoRoot: string): Plugin {
         "INSERT INTO clips (file, done) VALUES (?, ?) ON CONFLICT (file) DO UPDATE SET done = excluded.done",
         [file, done ? 1 : 0],
       );
+      return json(res, { ok: true });
+    }
+
+    if (req.method === "PUT" && url.pathname === "/lines") {
+      const { file, gate, done } = await readBody(req);
+      const clip = manifest().find((c) => c.file === file);
+      if (!clip || !lineNames(clip.source).includes(gate) || typeof done !== "boolean")
+        return json(res, { error: "bad line" }, 400);
+      if (done) db.run("INSERT OR IGNORE INTO lines_done (file, gate) VALUES (?, ?)", [file, gate]);
+      else db.run("DELETE FROM lines_done WHERE file = ? AND gate = ?", [file, gate]);
       return json(res, { ok: true });
     }
 
@@ -220,6 +266,34 @@ export function countsApi(repoRoot: string): Plugin {
       return res.end(readFileSync(out));
     }
 
+    // A whole source video for the gate editor, with range requests so the browser can seek a multi-GB file.
+    if (req.method === "GET" && url.pathname === "/video") {
+      const source = url.searchParams.get("source") ?? "";
+      if (!sources().includes(source)) return json(res, { error: "bad source" }, 400);
+      const path = resolve(repoRoot, source);
+      const size = statSync(path).size;
+      res.setHeader("Content-Type", "video/mp4");
+      res.setHeader("Accept-Ranges", "bytes");
+      const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+      let start = 0;
+      let end = size - 1;
+      if (m) {
+        // "a-b", "a-", or suffix "-n" (last n bytes)
+        start = m[1] ? Number(m[1]) : size - Number(m[2]);
+        if (m[1] && m[2]) end = Math.min(Number(m[2]), size - 1);
+        if (!(m[1] || m[2]) || start < 0 || start > end) {
+          res.statusCode = 416;
+          res.setHeader("Content-Range", `bytes */${size}`);
+          return void res.end();
+        }
+        res.statusCode = 206;
+        res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
+      }
+      res.setHeader("Content-Length", end - start + 1);
+      // pipeline closes the file if the browser drops the request mid-stream (it does on every seek).
+      return void pipeline(createReadStream(path, { start, end }), res, () => {});
+    }
+
     if (req.method === "PUT" && url.pathname === "/gates") {
       const { source, gates } = await readBody(req);
       if (!sources().includes(source) || !Array.isArray(gates) || !gates.every(isGate))
@@ -231,7 +305,7 @@ export function countsApi(repoRoot: string): Plugin {
         size: [width, height],
         gates: gates.map((g) => ({
           name: g.name.trim(),
-          line: g.line.map((p) => p.map(Math.round)),
+          polygon: g.polygon.map((p) => p.map(Math.round)),
         })),
       };
       writeFileSync(gatePath(source), JSON.stringify(data, null, 2) + "\n");

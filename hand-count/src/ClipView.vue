@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, shallowRef, useTemplateRef } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef } from "vue";
 import GateLines from "./GateLines.vue";
 import {
   addEvent,
@@ -9,19 +9,32 @@ import {
   fetchEvents,
   gateColor,
   setDone,
+  setLineDone,
   type Clip,
   type Cls,
   type CountEvent,
+  updateEvent,
 } from "./api";
 
 const { clip } = defineProps<{ clip: Clip }>();
 const emit = defineEmits<{ changed: [] }>();
 
-const KEYS: Record<string, Cls> = { b: "cyclist", p: "pedestrian", c: "car" };
+// B is taken by cyclist, so bus is U.
+const KEYS: Record<string, Cls> = {
+  b: "cyclist",
+  p: "pedestrian",
+  c: "car",
+  m: "motorcycle",
+  u: "bus",
+  t: "truck",
+};
 const META: Record<Cls, { icon: string; label: string; key: string }> = {
   cyclist: { icon: "🚲", label: "Cyclist", key: "B" },
   pedestrian: { icon: "🚶", label: "Pedestrian", key: "P" },
   car: { icon: "🚗", label: "Car", key: "C" },
+  motorcycle: { icon: "🏍️", label: "Motorcycle", key: "M" },
+  bus: { icon: "🚌", label: "Bus", key: "U" },
+  truck: { icon: "🚚", label: "Truck", key: "T" },
 };
 
 const video = useTemplateRef("video");
@@ -32,8 +45,9 @@ const title = computed(() => describe(clip));
 
 // Count one line at a time. Events whose line no longer exists (renamed, deleted, or counted before
 // lines were drawn) go under "Other" so they can be reviewed or deleted.
-const lines = computed(() => clip.gates?.gates.map((g, i) => g.name || `Line ${i + 1}`) ?? []);
-const focus = shallowRef(0);
+const lines = computed(() => clip.gates?.gates.map((g, i) => g.name || `Road ${i + 1}`) ?? []);
+const lineDone = (name: string) => clip.linesDone.includes(name);
+const focus = shallowRef(Math.max(0, lines.value.findIndex((n) => !lineDone(n))));
 const focused = computed(() => lines.value[focus.value] ?? null);
 const lineOf = (e: CountEvent) => (e.gate !== null && lines.value.includes(e.gate) ? e.gate : null);
 const hasOther = computed(
@@ -57,11 +71,13 @@ async function save(fn: () => Promise<unknown>) {
   }
 }
 
+const byTime = (a: CountEvent, b: CountEvent) => a.t - b.t || a.id - b.id;
+
 const count = (cls: Cls) =>
   canCount.value &&
   save(async () => {
     const e = await addEvent(clip.file, cls, video.value!.currentTime, focused.value);
-    events.value = [...events.value, e].sort((a, b) => a.t - b.t || a.id - b.id);
+    events.value = [...events.value, e].sort(byTime);
   });
 
 const remove = (id: number) =>
@@ -76,6 +92,46 @@ const undo = () => {
   if (last) remove(last.id);
 };
 
+// Clicking a count opens a modal: its slider scrubs the video, and the new time is saved on release.
+const dialog = useTemplateRef("dialog");
+const editing = shallowRef<CountEvent | null>(null);
+
+async function edit(e: CountEvent) {
+  editing.value = e;
+  video.value!.pause();
+  video.value!.currentTime = e.t;
+  await nextTick(); // render the slider first so showModal focuses it (autofocus)
+  dialog.value!.showModal();
+}
+
+function scrub(t: number) {
+  editing.value = { ...editing.value!, t };
+  video.value!.currentTime = t;
+}
+
+const retime = () => {
+  const { id, t } = editing.value!;
+  save(async () => {
+    const e = await updateEvent(id, t);
+    events.value = events.value.map((x) => (x.id === id ? e : x)).sort(byTime);
+  });
+};
+
+function removeEditing() {
+  const { id } = editing.value!;
+  dialog.value!.close();
+  remove(id);
+}
+
+function onDialogKey(e: KeyboardEvent) {
+  if (e.key.toLowerCase() !== "x" || e.metaKey || e.ctrlKey || e.altKey) return;
+  e.preventDefault();
+  removeEditing();
+}
+
+// Clicks on the backdrop land on the <dialog> itself (its content sits in an unpadded wrapper).
+const onDialogClick = (e: MouseEvent) => e.target === dialog.value && dialog.value!.close();
+
 const setRate = (r: number) => {
   rate.value = r;
   video.value!.playbackRate = r;
@@ -83,7 +139,7 @@ const setRate = (r: number) => {
 
 function onKey(e: KeyboardEvent) {
   const target = e.target as HTMLElement;
-  if (target.tagName === "INPUT" || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (editing.value || target.tagName === "INPUT" || e.metaKey || e.ctrlKey || e.altKey) return;
   // Keyboard-focused button: let Space/Enter press it rather than also play/pause.
   if (target.tagName === "BUTTON" && (e.key === " " || e.key === "Enter")) return;
   const v = video.value!;
@@ -122,40 +178,72 @@ onUnmounted(() => {
       <div>
         <h2 class="place">{{ title.place }}</h2>
         <p class="detail">{{ title.detail }} in the source video, {{ clip.split }} set</p>
+        <p class="help">
+          <kbd>Space</kbd> play or pause, <kbd>←</kbd><kbd>→</kbd> skip 2 s<template
+            v-if="lines.length > 1"
+            >, <kbd>1</kbd>–<kbd>{{ Math.min(lines.length, 9) }}</kbd> switch line</template
+          >
+        </p>
       </div>
       <button
+        v-if="!lines.length"
         class="done-toggle"
         :aria-pressed="clip.done"
         @click="save(() => setDone(clip.file, !clip.done))"
       >
         {{ clip.done ? "✓ Counted" : "Mark as counted" }}
       </button>
+      <button
+        v-else-if="focused"
+        class="done-toggle"
+        :aria-pressed="lineDone(focused)"
+        @click="save(() => setLineDone(clip.file, focused!, !lineDone(focused!)))"
+      >
+        {{ lineDone(focused) ? `✓ ${focused} done` : `Done with ${focused}` }}
+      </button>
     </header>
 
-    <div v-if="lines.length" class="lines" role="tablist" aria-label="Count line">
-      <button
-        v-for="(name, i) in lines"
-        :key="i"
-        role="tab"
-        class="line-tab"
-        :style="{ borderLeftColor: gateColor(i) }"
-        :aria-selected="focus === i"
-        @click="focus = i"
-      >
-        {{ name }}
-        <span class="line-n">{{ events.filter((e) => e.gate === name).length }}</span>
-        <kbd v-if="i < 9">{{ i + 1 }}</kbd>
-      </button>
-      <button
-        v-if="hasOther"
-        role="tab"
-        class="line-tab"
-        :aria-selected="focused === null"
-        @click="focus = lines.length"
-      >
-        Other
-        <span class="line-n">{{ events.filter((e) => lineOf(e) === null).length }}</span>
-      </button>
+    <div class="bar">
+      <div v-if="lines.length" class="lines" role="tablist" aria-label="Count line">
+        <button
+          v-for="(name, i) in lines"
+          :key="i"
+          role="tab"
+          class="line-tab"
+          :style="{ borderLeftColor: gateColor(i) }"
+          :aria-selected="focus === i"
+          @click="focus = i"
+        >
+          {{ name }}
+          <span v-if="lineDone(name)" aria-label="done">✓</span>
+          <span class="line-n">{{ events.filter((e) => e.gate === name).length }}</span>
+          <kbd v-if="i < 9">{{ i + 1 }}</kbd>
+        </button>
+        <button
+          v-if="hasOther"
+          role="tab"
+          class="line-tab"
+          :aria-selected="focused === null"
+          @click="focus = lines.length"
+        >
+          Other
+          <span class="line-n">{{ events.filter((e) => lineOf(e) === null).length }}</span>
+        </button>
+      </div>
+      <div class="toolbar">
+        <button class="tool" @click="undo">Undo <kbd>Z</kbd></button>
+        <div class="speed" role="group" aria-label="Playback speed">
+          <button
+            v-for="r in [0.5, 1, 1.5, 2]"
+            :key="r"
+            class="tool"
+            :aria-pressed="rate === r"
+            @click="setRate(r)"
+          >
+            {{ r }}×
+          </button>
+        </div>
+      </div>
     </div>
 
     <div class="frame">
@@ -184,27 +272,6 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <div class="toolbar">
-      <button class="tool" @click="undo">Undo <kbd>Z</kbd></button>
-      <div class="speed" role="group" aria-label="Playback speed">
-        <button
-          v-for="r in [0.5, 1, 1.5, 2]"
-          :key="r"
-          class="tool"
-          :aria-pressed="rate === r"
-          @click="setRate(r)"
-        >
-          {{ r }}×
-        </button>
-      </div>
-      <p class="help">
-        <kbd>Space</kbd> play or pause, <kbd>←</kbd><kbd>→</kbd> skip 2 s<template
-          v-if="lines.length > 1"
-          >, <kbd>1</kbd>–<kbd>{{ Math.min(lines.length, 9) }}</kbd> switch line</template
-        >
-      </p>
-    </div>
-
     <p v-if="error" class="error">{{ error }}</p>
 
     <section class="log">
@@ -213,28 +280,55 @@ onUnmounted(() => {
         <template v-if="focused"> on {{ focused }}</template>
       </h3>
       <p v-if="!canCount" class="help">
-        Counts not tied to a current line. Jump to each to check it, delete it, or recount on a
-        line.
+        Counts not tied to a current line. Click each to check it, delete it, or recount on a line.
       </p>
       <p v-else-if="!shown.length" class="help">
         Press a key when a road user crosses<template v-if="focused"> the line</template>. Each
-        count keeps its video time, so you can jump back and check it.
+        count keeps its video time, so you can click it to check, move, or delete it.
       </p>
       <ul class="chips">
-        <li v-for="e in shown" :key="e.id" class="chip">
-          <button class="chip-seek" title="Jump to this moment" @click="video!.currentTime = e.t">
-            {{ e.t.toFixed(1) }} s {{ META[e.cls].icon }}
-          </button>
+        <li v-for="e in shown" :key="e.id">
           <button
-            class="chip-del"
-            :aria-label="`Delete ${META[e.cls].label} at ${e.t.toFixed(1)} s`"
-            @click="remove(e.id)"
+            class="chip"
+            :aria-label="`Edit ${META[e.cls].label} at ${e.t.toFixed(1)} s`"
+            @click="edit(e)"
           >
-            ×
+            {{ e.t.toFixed(1) }} s {{ META[e.cls].icon }}
           </button>
         </li>
       </ul>
     </section>
+
+    <dialog
+      ref="dialog"
+      class="edit"
+      @close="editing = null"
+      @keydown="onDialogKey"
+      @click="onDialogClick"
+    >
+      <div v-if="editing" class="edit-body">
+        <p class="edit-title">
+          {{ META[editing.cls].icon }} {{ META[editing.cls].label }} at
+          {{ editing.t.toFixed(1) }} s
+        </p>
+        <input
+          class="edit-slider"
+          type="range"
+          min="0"
+          :max="video!.duration"
+          step="0.1"
+          :value="editing.t"
+          aria-label="Count time"
+          autofocus
+          @input="scrub(($event.target as HTMLInputElement).valueAsNumber)"
+          @change="retime"
+        />
+        <div class="edit-actions">
+          <button class="tool danger" @click="removeEditing">Delete <kbd>X</kbd></button>
+          <button class="tool" @click="dialog!.close()">Done <kbd>Esc</kbd></button>
+        </div>
+      </div>
+    </dialog>
   </div>
 </template>
 
@@ -279,11 +373,19 @@ onUnmounted(() => {
   color: #fff;
 }
 
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+
 .lines {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 10px;
 }
 
 .line-tab {
@@ -324,15 +426,15 @@ onUnmounted(() => {
 .video {
   display: block;
   width: 100%;
-  max-height: 60vh;
+  max-height: 50vh;
   border-radius: 10px;
   background: #000;
 }
 
 .counters {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
   margin-top: 16px;
 }
 
@@ -341,9 +443,9 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: auto 1fr;
   grid-template-rows: auto auto;
-  column-gap: 14px;
+  column-gap: 8px;
   align-items: center;
-  padding: 14px 18px;
+  padding: 8px 10px;
   border: 1px solid var(--line);
   border-bottom-width: 4px;
   border-radius: 12px;
@@ -367,11 +469,11 @@ onUnmounted(() => {
 
 .icon {
   grid-row: span 2;
-  font-size: 34px;
+  font-size: 22px;
 }
 
 .num {
-  font-size: 40px;
+  font-size: 26px;
   font-weight: 800;
   line-height: 1;
 }
@@ -379,8 +481,9 @@ onUnmounted(() => {
 .label {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   color: var(--muted);
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -389,7 +492,6 @@ onUnmounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-top: 14px;
 }
 
 .speed {
@@ -431,7 +533,7 @@ onUnmounted(() => {
 }
 
 .log {
-  margin-top: 24px;
+  margin-top: 14px;
 }
 
 .log-title {
@@ -449,36 +551,60 @@ onUnmounted(() => {
 }
 
 .chip {
-  display: flex;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--paper);
-  overflow: hidden;
+  padding: 4px 12px;
 }
 
-.chip-seek,
-.chip-del {
-  border: none;
-  background: none;
-  padding: 4px 6px 4px 12px;
-}
-
-.chip-seek:hover {
+.chip:hover {
   background: var(--concrete);
 }
 
-.chip-del {
-  padding: 4px 10px 4px 6px;
-  color: var(--muted);
+/* Docked at the bottom so the video above stays visible while scrubbing. */
+.edit {
+  width: min(420px, 90vw);
+  margin: auto auto 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
 }
 
-.chip-del:hover {
+.edit::backdrop {
+  background: rgb(0 0 0 / 0.1);
+}
+
+.edit-body {
+  padding: 16px;
+}
+
+.edit-title {
+  margin: 0 0 12px;
+  font-weight: 700;
+}
+
+.edit-slider {
+  width: 100%;
+}
+
+.edit-actions {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 14px;
+}
+
+.edit-actions .tool {
+  border: 1px solid var(--line);
+}
+
+.danger {
   color: var(--stop);
 }
 
 @media (max-width: 800px) {
   .counters {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, 1fr);
   }
 }
 </style>

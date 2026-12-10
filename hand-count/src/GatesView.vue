@@ -15,16 +15,15 @@ const sources = ref<Source[]>([]);
 const currentId = shallowRef("");
 const current = computed(() => sources.value.find((s) => s.source === currentId.value) ?? null);
 const gates = ref<Gate[]>([]);
+const draft = ref<Point[]>([]); // corners of the road being drawn
 const t = shallowRef(60);
+const playing = shallowRef(false);
+const video = useTemplateRef("video");
+// Fixed per source: the still poster shows at once (and stays if the browser can't decode HEVC).
+const media = shallowRef({ src: "", poster: "" });
 const error = shallowRef("");
 const svg = useTemplateRef("svg");
-let drag: { i: number; end: 0 | 1; isNew: boolean } | null = null;
-
-const frameUrl = computed(
-  () =>
-    current.value &&
-    `/api/frame?${new URLSearchParams({ source: current.value.source, t: String(t.value) })}`,
-);
+let drag: { i: number; v: number } | null = null;
 
 // "after_glen-broadway" -> "After, Glen / Broadway"
 const label = (s: Source) => {
@@ -36,7 +35,10 @@ const label = (s: Source) => {
 function select(s: Source) {
   currentId.value = s.source;
   gates.value = JSON.parse(JSON.stringify(s.gates));
+  draft.value = [];
   t.value = Math.min(60, Math.floor(s.duration));
+  const q = new URLSearchParams({ source: s.source });
+  media.value = { src: `/api/video?${q}#t=${t.value}`, poster: `/api/frame?${q}&t=${t.value}` };
 }
 
 async function save() {
@@ -61,32 +63,29 @@ function toPixel(e: PointerEvent): Point {
   ];
 }
 
-function start(e: PointerEvent, i?: number, end?: 0 | 1) {
+async function finish() {
+  if (draft.value.length < 3) return;
+  gates.value.push({ name: "", polygon: draft.value });
+  draft.value = [];
+  await save();
+  await nextTick();
+  document.querySelectorAll<HTMLInputElement>(".gate-name")[gates.value.length - 1]?.focus();
+}
+
+function grab(e: PointerEvent, i: number, v: number) {
   if (e.button !== 0) return;
-  if (i === undefined) {
-    const p = toPixel(e);
-    gates.value.push({ name: "", line: [p, [...p]] });
-    drag = { i: gates.value.length - 1, end: 1, isNew: true };
-  } else drag = { i, end: end!, isNew: false };
+  drag = { i, v };
   svg.value!.setPointerCapture(e.pointerId);
 }
 
 function move(e: PointerEvent) {
-  if (drag) gates.value[drag.i].line[drag.end] = toPixel(e);
+  if (drag) gates.value[drag.i].polygon[drag.v] = toPixel(e);
 }
 
-async function stop() {
+function stop() {
   if (!drag) return;
-  const { i, isNew } = drag;
   drag = null;
-  const [[x1, y1], [x2, y2]] = gates.value[i].line;
-  // A click without dragging out a line adds nothing.
-  if (isNew && Math.hypot(x2 - x1, y2 - y1) < 10) return void gates.value.splice(i, 1);
-  await save();
-  if (isNew) {
-    await nextTick();
-    document.querySelectorAll<HTMLInputElement>(".gate-name")[i]?.focus();
-  }
+  save();
 }
 
 function remove(i: number) {
@@ -104,7 +103,7 @@ fetchSources().then((s) => {
   <div class="page">
     <header class="head">
       <a class="back" href="#">← Hand count</a>
-      <h1 class="title">Count lines</h1>
+      <h1 class="title">Roads</h1>
     </header>
 
     <div class="sources" role="tablist">
@@ -123,46 +122,83 @@ fetchSources().then((s) => {
 
     <template v-if="current">
       <p class="help">
-        Drag across a road to add a count line, then name its street. Drag an end to move it. Lines
-        save at once to <code>data/gates/{{ current.name }}.json</code> and apply to every clip from this
-        video.
+        Click the corners of one road's lanes, then click the first corner (or Finish) to close it, and
+        name its street. Leave the middle of the intersection out, and leave a small gap between roads.
+        Drag a corner to move it. Roads save to <code>data/gates/{{ current.name }}.json</code> and
+        apply to every clip from this video.
       </p>
 
-      <svg
-        ref="svg"
-        class="canvas"
-        :viewBox="`0 0 ${current.width} ${current.height}`"
-        @pointerdown="start($event)"
-        @pointermove="move"
-        @pointerup="stop"
-        @pointercancel="stop"
-      >
-        <image :href="frameUrl!" :width="current.width" :height="current.height" />
-        <GateLines :gates="gates" />
-        <template v-for="(g, i) in gates" :key="i">
-          <circle
-            v-for="end in [0, 1] as const"
-            :key="end"
-            class="handle"
-            :cx="g.line[end][0]"
-            :cy="g.line[end][1]"
-            r="14"
-            @pointerdown.stop="start($event, i, end)"
-          />
-        </template>
-      </svg>
+      <div class="frame" :style="{ aspectRatio: `${current.width} / ${current.height}` }">
+        <video
+          ref="video"
+          class="video"
+          :src="media.src"
+          :poster="media.poster"
+          muted
+          playsinline
+          @timeupdate="t = video!.currentTime"
+          @play="playing = true"
+          @pause="playing = false"
+          @emptied="playing = false"
+        />
+        <svg
+          ref="svg"
+          class="canvas"
+          :viewBox="`0 0 ${current.width} ${current.height}`"
+          @pointerdown="$event.button === 0 && draft.push(toPixel($event))"
+          @pointermove="move"
+          @pointerup="stop"
+          @pointercancel="stop"
+        >
+          <GateLines :gates="gates" />
+          <template v-for="(g, i) in gates" :key="i">
+            <circle
+              v-for="(p, v) in g.polygon"
+              :key="v"
+              class="handle"
+              :cx="p[0]"
+              :cy="p[1]"
+              r="12"
+              @pointerdown.stop="grab($event, i, v)"
+            />
+          </template>
+          <g v-if="draft.length" class="draft">
+            <polyline :points="draft.join(' ')" />
+            <circle
+              v-for="(p, v) in draft"
+              :key="v"
+              :class="['handle', { close: v === 0 && draft.length >= 3 }]"
+              :cx="p[0]"
+              :cy="p[1]"
+              :r="v === 0 && draft.length >= 3 ? 18 : 10"
+              @pointerdown.stop="v === 0 ? finish() : undefined"
+            />
+          </g>
+        </svg>
+      </div>
 
-      <label class="time">
-        Frame at {{ fmtTime(t) }}
+      <div class="time">
+        <button class="play" @click="playing ? video!.pause() : video!.play()">
+          {{ playing ? "Pause" : "Play" }}
+        </button>
+        {{ fmtTime(t) }}
         <input
           type="range"
           min="0"
           :max="Math.floor(current.duration)"
-          step="10"
+          step="1"
           :value="t"
-          @change="t = Number(($event.target as HTMLInputElement).value)"
+          aria-label="Video time"
+          @input="video!.currentTime = Number(($event.target as HTMLInputElement).value)"
         />
-      </label>
+      </div>
+
+      <div v-if="draft.length" class="time">
+        {{ draft.length }} corner{{ draft.length === 1 ? "" : "s" }}
+        <button class="play" :disabled="draft.length < 3" @click="finish">Finish road</button>
+        <button @click="draft.pop()">Undo corner</button>
+        <button @click="draft = []">Cancel</button>
+      </div>
 
       <p v-if="error" class="error">{{ error }}</p>
 
@@ -172,11 +208,11 @@ fetchSources().then((s) => {
             v-model="g.name"
             class="gate-name"
             :style="{ borderLeftColor: gateColor(i) }"
-            :placeholder="`Line ${i + 1}: street name`"
-            :aria-label="`Street name for line ${i + 1}`"
+            :placeholder="`Road ${i + 1}: street name`"
+            :aria-label="`Street name for road ${i + 1}`"
             @change="save"
           />
-          <button class="del" :aria-label="`Delete line ${i + 1}`" @click="remove(i)">×</button>
+          <button class="del" :aria-label="`Delete road ${i + 1}`" @click="remove(i)">×</button>
         </li>
       </ol>
     </template>
@@ -241,13 +277,30 @@ fetchSources().then((s) => {
   color: var(--muted);
 }
 
-.canvas {
-  display: block;
-  width: 100%;
+.frame {
+  position: relative;
   border-radius: 10px;
+  overflow: hidden;
   background: #000;
+}
+
+/* Video and svg fill the same box sized to the video's aspect ratio, so lines sit on the picture. */
+.video,
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas {
   cursor: crosshair;
   touch-action: none;
+}
+
+.play {
+  min-width: 5.5em;
+  font-weight: 700;
 }
 
 .handle {
@@ -255,6 +308,19 @@ fetchSources().then((s) => {
   stroke: var(--asphalt);
   stroke-width: 3;
   cursor: move;
+}
+
+.draft polyline {
+  fill: none;
+  stroke: var(--paper);
+  stroke-width: 3;
+  stroke-dasharray: 8 6;
+  vector-effect: non-scaling-stroke;
+}
+
+.handle.close {
+  fill: #a3e635;
+  cursor: pointer;
 }
 
 .time {

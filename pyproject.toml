@@ -5,9 +5,28 @@ description = "Count cyclists, pedestrians and cars in street video"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+  "gradio>=6.33.0",
   "jupyterlab>=4.6.7",
   "pandas>=3.1.2",
-  "rfdetr>=1.13.0",
+  "rfdetr[train]>=1.13.0",
   "supervision>=0.32.3",
   "trackers>=2.7.0",
 ]
+
+[tool.uv]
+# pillow-avif-plugin (via roboflow, only used for uploading to Roboflow) has no Python 3.15 wheel; skip it.
+override-dependencies = ["pillow-avif-plugin; sys_platform == 'never'"]
+
+[project.scripts]
+bike-count = "bike_count.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.ruff.lint.flake8-bugbear]
+# Gradio detects progress bars by a gr.Progress() default argument.
+extend-immutable-calls = ["gradio.Progress"]

@@ -19,25 +19,20 @@ cd hand-count && bun install && bun run dev   # http://localhost:5173
 ```
 
 - Switch between **Train** and **Test** at the top of the sidebar; the bar below shows how many clips in that set are counted.
-- Pick a clip, play it, and press **B** (cyclist), **P** (pedestrian) or **C** (car) as each one passes. **Z** undoes, Space plays/pauses, ←/→ seek 2 s. Click **Mark as counted** when done.
+- Pick a clip, play it, and press **B** (cyclist), **P** (pedestrian), **C** (car), **M** (motorcycle), **U** (bus) or **T** (truck) as each one passes. **Z** undoes, Space plays/pauses, ←/→ seek 2 s. Click **Mark as counted** when done; on a clip with count lines, click **Done with &lt;street&gt;** for each line instead. A clip gets its green check once every line is done.
+- Click a logged count to jump the video to it. In the box that opens, drag the slider to move the count's time, or press **X** to delete it.
 - If the clip's video has [count lines](#count-lines), count one line at a time: pick it above the video (or press **1**–**9**), and only that line is shown and counted. Each count stores the line's name in `events.gate`. Counts whose line was later renamed or deleted appear under **Other**.
 - Each count saves at once to `data/hand_counts.sqlite` with the video time it was recorded at, so a count can be checked against the pipeline's detections.
 
-```python
-import sqlite3, pandas as pd
+`mise run counts` prints a table of what's been marked done, with one row per clip and count line (done lines are in `lines_done`; clips without lines use `clips.done`) and one column per class. It runs `scripts/counts.sql` in [DuckDB](https://duckdb.org), which reads the SQLite file and `vid_samples/manifest.csv` directly. A done row with all zeros means nothing passed. For ad-hoc queries:
 
-con = sqlite3.connect("data/hand_counts.sqlite")
-counts = pd.read_sql(
-    "SELECT file, gate, cls, COUNT(*) AS n FROM events GROUP BY 1, 2, 3", con
-)
-done = pd.read_sql(
-    "SELECT file FROM clips WHERE done = 1", con
-)  # 0 counts on a done clip means none seen
+```sh
+duckdb -c "ATTACH 'data/hand_counts.sqlite' AS hc (TYPE sqlite, READ_ONLY); SELECT * FROM hc.events"
 ```
 
-### Count lines
+### Roads
 
-Click **Draw count lines** in the hand-count sidebar (or open http://localhost:5173/#gates). Pick one of the four source videos, drag across a road to add a line, and type the street name. Drag a line's ends to move it. Lines save at once to `data/gates/<video>.json` in source-video pixels:
+Click **Draw roads** in the hand-count sidebar (or open http://localhost:5173/#gates). Pick one of the four source videos, click the corners of one road's lanes, click the first corner to close it, and type the street name. Leave the middle of the intersection out and a small gap between roads. Drag a corner to move it. Roads save at once to `data/gates/<video>.json` in source-video pixels:
 
 ```json
 {
@@ -49,7 +44,7 @@ Click **Draw count lines** in the hand-count sidebar (or open http://localhost:5
   "gates": [
     {
       "name": "Broadway",
-      "line": [
+      "polygon": [
         [
           412,
           630
@@ -57,6 +52,14 @@ Click **Draw count lines** in the hand-count sidebar (or open http://localhost:5
         [
           980,
           655
+        ],
+        [
+          1010,
+          760
+        ],
+        [
+          380,
+          720
         ]
       ]
     }
@@ -64,18 +67,18 @@ Click **Draw count lines** in the hand-count sidebar (or open http://localhost:5
 }
 ```
 
-Clips are cut from the same camera at the same resolution, so the lines apply unchanged. The hand-count view draws them over each clip, and `scripts/make_samples.sh` copies them next to every clip as `vid_samples/<split>/<clip>.json` (re-running it only refreshes these; existing clips are not re-encoded). In `supervision`, one line is `sv.LineZone(start=sv.Point(*line[0]), end=sv.Point(*line[1]))`; in/out follows the order of the two points.
+Clips are cut from the same camera at the same resolution, so the roads apply unchanged. The hand-count view draws them over each clip, and `scripts/make_samples.sh` copies them next to every clip as `vid_samples/<split>/<clip>.json` (re-running it only refreshes these; existing clips are not re-encoded).
 
 ## Approach
 
 Detector: [RF-DETR](https://github.com/roboflow/rf-detr) from Roboflow. This may become a commercial product, so every model and library must allow closed-source commercial use.
 
-Pipeline: RF-DETR detections → tracker → counting line.
+Pipeline: RF-DETR detections → tracker → road polygons.
 
 - The pretrained weights (trained on COCO) already detect `bicycle`, `person` and `car`, so the pipeline runs before any labelling.
 - COCO has no "cyclist" class. Either pair each `person` box with a `bicycle` box, or fine-tune a `cyclist` class so parked bikes and pedestrians walking bikes aren't counted as cyclists.
 - Start with the Medium or Large size. Video is processed offline, so speed matters less than accuracy. Raise the input resolution if distant bikes are missed.
-- Tracker: `ByteTrackTracker` from Roboflow's `trackers` package (Apache 2.0). `supervision` removed its built-in `sv.ByteTrack` in 0.31.0. Count with `sv.LineZone` from `supervision` (MIT).
+- Tracker: `ByteTrackTracker` from Roboflow's `trackers` package (Apache 2.0). `supervision` removed its built-in `sv.ByteTrack` in 0.31.0. Count with `sv.PolygonZone` from `supervision` (MIT): a track counts on a road once its bottom centre has been inside for a few frames and moved there, and its first and last roads give the turn (from → to).
 
 ## Licensing rules
 

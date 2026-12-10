@@ -1,4 +1,4 @@
-export const CLASSES = ["cyclist", "pedestrian", "car"] as const;
+export const CLASSES = ["cyclist", "pedestrian", "car", "motorcycle", "bus", "truck"] as const;
 export type Cls = (typeof CLASSES)[number];
 
 export interface Clip {
@@ -6,7 +6,8 @@ export interface Clip {
   file: string;
   url: string;
   start_s: number;
-  done: boolean;
+  done: boolean; // every count line done (or, with no lines, the whole clip)
+  linesDone: string[];
   counts: Record<Cls, number>;
   gates: GateFile | null;
 }
@@ -14,10 +15,10 @@ export interface Clip {
 export type Point = [number, number];
 export interface Gate {
   name: string;
-  line: [Point, Point];
+  polygon: Point[]; // a road's outline, at least 3 corners
 }
 
-// data/gates/<source name>.json: count lines in source-video pixels, shared by all of its clips.
+// data/gates/<source name>.json: road polygons in source-video pixels, shared by all of its clips.
 export interface GateFile {
   source: string;
   size: Point;
@@ -59,8 +60,14 @@ export const addEvent = (file: string, cls: Cls, t: number, gate: string | null)
 
 export const deleteEvent = (id: number) => call(`/events/${id}`, { method: "DELETE" });
 
+export const updateEvent = (id: number, t: number) =>
+  call<CountEvent>(`/events/${id}`, { method: "PATCH", body: JSON.stringify({ t }) });
+
 export const setDone = (file: string, done: boolean) =>
   call("/clips", { method: "PUT", body: JSON.stringify({ file, done }) });
+
+export const setLineDone = (file: string, gate: string, done: boolean) =>
+  call("/lines", { method: "PUT", body: JSON.stringify({ file, gate, done }) });
 
 // Bright enough to read over asphalt and foliage; cycles after 7 lines.
 const GATE_COLORS = ["#f2c11b", "#22d3ee", "#f472b6", "#a3e635", "#fb923c", "#a78bfa", "#f87171"];

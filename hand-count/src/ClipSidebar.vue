@@ -20,8 +20,8 @@ const rows = computed(() =>
 
 <template>
   <aside class="sidebar">
-    <h1 class="brand">Hand count</h1>
-    <a class="gates-link" href="#gates">Draw count lines →</a>
+    <h1 class="brand"><img class="logo" src="./favicon.svg" alt="" />Hand count</h1>
+    <a class="gates-link" href="#gates">Draw roads →</a>
 
     <div class="tabs" role="tablist">
       <button
@@ -73,6 +73,9 @@ const rows = computed(() =>
           <span>🚲 {{ c.counts.cyclist }}</span>
           <span>🚶 {{ c.counts.pedestrian }}</span>
           <span>🚗 {{ c.counts.car }}</span>
+          <span>🏍️ {{ c.counts.motorcycle }}</span>
+          <span>🚌 {{ c.counts.bus }}</span>
+          <span>🚚 {{ c.counts.truck }}</span>
         </span>
       </button>
     </nav>
@@ -98,6 +101,13 @@ const rows = computed(() =>
   background: linear-gradient(90deg, var(--paint) 60%, transparent 0) 20px 100% / 28px 3px repeat-x;
   background-size: 28px 3px;
   background-origin: content-box;
+}
+
+.brand .logo {
+  width: 28px;
+  height: 28px;
+  margin-right: 10px;
+  vertical-align: -6px;
 }
 
 .gates-link {
@@ -229,8 +239,9 @@ const rows = computed(() =>
 }
 
 .tally {
-  display: flex;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 2px 8px;
   font-size: 12px;
   color: #aeb6b9;
 }

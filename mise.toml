@@ -1,7 +1,17 @@
 [tools]
+duckdb = "latest"
 oxfmt = "latest"
 ruff = "latest"
 
 [tasks.fmt]
 description = "Format code (ruff for Python, oxfmt for everything else)"
 run = ["ruff format", "oxfmt"]
+
+[tasks.counts]
+description = "Summarize hand counts (done clips) per clip, count line and class"
+run = "duckdb -no-agent -f scripts/counts.sql"
+
+[tasks.show]
+description = "Run bike-count --show on a clip by path, name (any unique part), index or random; no argument lists clips"
+usage = 'arg "[clip]" help="clip name, e.g. after_glen-broadway_0073s, its index from `mise run show`, or random"'
+run = 'uv run bike-count --show ${usage_clip:-}'
