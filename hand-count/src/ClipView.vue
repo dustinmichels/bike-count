@@ -47,7 +47,12 @@ const title = computed(() => describe(clip));
 // lines were drawn) go under "Other" so they can be reviewed or deleted.
 const lines = computed(() => clip.gates?.gates.map((g, i) => g.name || `Road ${i + 1}`) ?? []);
 const lineDone = (name: string) => clip.linesDone.includes(name);
-const focus = shallowRef(Math.max(0, lines.value.findIndex((n) => !lineDone(n))));
+const focus = shallowRef(
+  Math.max(
+    0,
+    lines.value.findIndex((n) => !lineDone(n)),
+  ),
+);
 const focused = computed(() => lines.value[focus.value] ?? null);
 const lineOf = (e: CountEvent) => (e.gate !== null && lines.value.includes(e.gate) ? e.gate : null);
 const hasOther = computed(
@@ -308,8 +313,7 @@ onUnmounted(() => {
     >
       <div v-if="editing" class="edit-body">
         <p class="edit-title">
-          {{ META[editing.cls].icon }} {{ META[editing.cls].label }} at
-          {{ editing.t.toFixed(1) }} s
+          {{ META[editing.cls].icon }} {{ META[editing.cls].label }} at {{ editing.t.toFixed(1) }} s
         </p>
         <input
           class="edit-slider"

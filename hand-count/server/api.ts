@@ -1,7 +1,15 @@
 // Counts API, mounted into the Vite dev server. Needs the Bun runtime (`bun --bun vite`) for bun:sqlite.
 import { Database } from "bun:sqlite";
 import { execFileSync } from "node:child_process";
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { basename, resolve } from "node:path";
 import { pipeline } from "node:stream";
@@ -46,7 +54,8 @@ export function countsApi(repoRoot: string): Plugin {
     existsSync(gatePath(source)) ? JSON.parse(readFileSync(gatePath(source), "utf8")) : null;
   // Same naming as the app: unnamed roads are "Road N". Events and done marks store this name.
   const lineNames = (source: string): string[] =>
-    readGates(source)?.gates.map((g: { name: string }, i: number) => g.name || `Road ${i + 1}`) ?? [];
+    readGates(source)?.gates.map((g: { name: string }, i: number) => g.name || `Road ${i + 1}`) ??
+    [];
 
   // Clips with count lines are done line by line; clips without lines use clips.done.
   if (!db.query("SELECT 1 FROM sqlite_master WHERE name = 'lines_done'").get()) {
@@ -57,7 +66,9 @@ export function countsApi(repoRoot: string): Plugin {
     )`);
     // Clips marked done before per-line marks existed: every line was counted.
     const insert = db.query("INSERT INTO lines_done (file, gate) VALUES (?, ?)");
-    for (const { file } of db.query<{ file: string }, []>("SELECT file FROM clips WHERE done = 1").all()) {
+    for (const { file } of db
+      .query<{ file: string }, []>("SELECT file FROM clips WHERE done = 1")
+      .all()) {
       const clip = manifest().find((c) => c.file === file);
       for (const gate of clip ? lineNames(clip.source) : []) insert.run(file, gate);
     }

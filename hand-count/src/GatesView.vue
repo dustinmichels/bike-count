@@ -122,10 +122,10 @@ fetchSources().then((s) => {
 
     <template v-if="current">
       <p class="help">
-        Click the corners of one road's lanes, then click the first corner (or Finish) to close it, and
-        name its street. Leave the middle of the intersection out, and leave a small gap between roads.
-        Drag a corner to move it. Roads save to <code>data/gates/{{ current.name }}.json</code> and
-        apply to every clip from this video.
+        Click the corners of one road's lanes, then click the first corner (or Finish) to close it,
+        and name its street. Leave the middle of the intersection out, and leave a small gap between
+        roads. Drag a corner to move it. Roads save to
+        <code>data/gates/{{ current.name }}.json</code> and apply to every clip from this video.
       </p>
 
       <div class="frame" :style="{ aspectRatio: `${current.width} / ${current.height}` }">
